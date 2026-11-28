@@ -1,0 +1,20 @@
+# 开发临时目录
+.e2e-profile/
+_tmp/
+_tmp*
+
+# 依赖 / 构建产物（本项目目前无依赖，留作占位）
+node_modules/
+dist/
+build/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 日志
+*.log
+npm-debug.log*

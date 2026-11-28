@@ -1,0 +1,374 @@
+/* ============================================================
+   ui.js — HUD / 面板 / 菜单 / 结算
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var TD = global.TD, U = TD.U;
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  var UI = TD.UI = {
+    hooks: {},
+    rows: Object.create(null),
+    lastListSig: '',
+    lastUpdate: 0,
+    best: {},
+
+    init: function (hooks) {
+      this.hooks = hooks || {};
+      this.el = {
+        lvName: $('lvName'), money: $('valMoney'), stars: $('valStars'),
+        served: $('valServed'), strike: $('valStrike'),
+        statMoney: $('statMoney'), statStars: $('statStars'),
+        statStrike: $('statStrike'), statServed: $('statServed'),
+        clkHM: $('clkHM'), clkS: $('clkS'),
+        tpBody: $('tpBody'), tpSub: $('tpSub'), panel: $('trainpanel'),
+        toasts: $('toasts'), hover: $('hovercard'),
+        chkAuto: $('chkAuto')
+      };
+      this.loadBest();
+
+      // 倍速
+      var btns = document.querySelectorAll('.spbtn');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].addEventListener('click', (function (b) {
+          return function () {
+            var s = Number(b.getAttribute('data-speed'));
+            if (this.hooks.onSpeed) this.hooks.onSpeed(s);
+          }.bind(this);
+        }.bind(this))(btns[i]));
+      }
+
+      this.bind('chkAuto', function () {
+        var on = this.el.chkAuto.checked;
+        if (this.hooks.onAuto) this.hooks.onAuto(on);
+      });
+    },
+
+    bind: function (id, fn) {
+      var e = $(id);
+      if (e) e.addEventListener('click', fn.bind(this));
+    },
+
+    /* ---------------------------- 存档 ---------------------------- */
+    loadBest: function () {
+      try {
+        var s = localStorage.getItem('raildispatch.best');
+        if (s) this.best = JSON.parse(s) || {};
+      } catch (e) { this.best = {}; }
+    },
+    saveBest: function () {
+      try { localStorage.setItem('raildispatch.best', JSON.stringify(this.best)); } catch (e) { }
+    },
+    record: function (levelId, stars) {
+      if ((this.best[levelId] || 0) < stars) {
+        this.best[levelId] = stars;
+        this.saveBest();
+      }
+    },
+
+    /* ---------------------------- 屏幕 ---------------------------- */
+    showScreen: function (id) {
+      var all = document.querySelectorAll('.screen');
+      for (var i = 0; i < all.length; i++) all[i].classList.remove('show');
+      if (id) $(id).classList.add('show');
+      this.screen = id;
+      var hideHud = (id === 'screen-menu' || id === 'screen-levels' || id === 'screen-help');
+      document.body.classList.toggle('menu-mode', hideHud);
+    },
+    hideScreens: function () { this.showScreen(null); },
+
+    /* ---------------------------- HUD ---------------------------- */
+    setLevel: function (lv) {
+      this.el.lvName.textContent = lv.name;
+      this.el.panel.classList.remove('hidden');
+    },
+
+    update: function (sim, now, force) {
+      if (!force && now - this.lastUpdate < 90) return;
+      this.lastUpdate = now;
+      var lv = sim.lv;
+
+      // 时钟
+      var hm = U.fmtHM(sim.clock), s = U.splitClock(sim.clock);
+      if (this.el.clkHM.textContent !== hm) this.el.clkHM.textContent = hm;
+      var ss = U.pad2(s.s);
+      if (this.el.clkS.textContent !== ss) this.el.clkS.textContent = ss;
+
+      // 统计
+      this.setVal('money', U.fmtNum(sim.money));
+      this.setVal('stars', String(sim.onTime));
+      this.setVal('served', sim.arrivals + '/' + lv.trains.length);
+      this.setVal('strike', sim.strikes + '/' + lv.maxStrikes);
+      this.el.statStrike.classList.toggle('hot', sim.strikes >= lv.maxStrikes - 1);
+
+      this.el.tpSub.textContent = sim.trains.filter(function (t) { return t.st !== 'done'; }).length + ' 列在途';
+
+      this.updateRows(sim);
+    },
+
+    setVal: function (k, v) {
+      var el = this.el[k];
+      if (el && el.textContent !== v) el.textContent = v;
+    },
+
+    bump: function (k) {
+      var el = this.el[k];
+      if (!el) return;
+      el.classList.remove('bump');
+      void el.offsetWidth;
+      el.classList.add('bump');
+    },
+
+    setSpeed: function (s, paused) {
+      var btns = document.querySelectorAll('.spbtn');
+      for (var i = 0; i < btns.length; i++) {
+        var v = Number(btns[i].getAttribute('data-speed'));
+        var on = paused ? v === 0 : (v === s && v !== 0);
+        btns[i].classList.toggle('on', on);
+      }
+    },
+
+    setSound: function (on) {
+      var b = $('btnSound');
+      if (b) b.classList.toggle('muted', !on);
+    },
+
+    togglePanel: function () {
+      var p = this.el.panel;
+      p.classList.toggle('hidden');
+      $('btnList').classList.toggle('on', !p.classList.contains('hidden'));
+    },
+
+    /* ---------------------------- 列车列表 ---------------------------- */
+    updateRows: function (sim) {
+      var list = sim.trains.filter(function (t) { return t.st !== 'done'; });
+      // 排序：待进路 → 待发车 → 运行 → 停站，再按到点时间
+      var rank = { lane: 0, hold: 0, blocked: 1, run: 2, dwell: 3 };
+      list.sort(function (a, b) {
+        var ra = rank[a.st] === undefined ? 9 : rank[a.st];
+        var rb = rank[b.st] === undefined ? 9 : rank[b.st];
+        if (ra !== rb) return ra - rb;
+        var ma = sim.currentMove(a), mb = sim.currentMove(b);
+        return (ma && ma.due || 0) - (mb && mb.due || 0);
+      });
+
+      var body = this.el.tpBody;
+      var seen = Object.create(null);
+
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        seen[t.uid] = true;
+        var row = this.rows[t.uid];
+        if (!row) {
+          row = this.makeRow(t);
+          this.rows[t.uid] = row;
+          body.appendChild(row.el);
+        }
+        this.fillRow(row, t, sim);
+      }
+      // 移除
+      for (var k in this.rows) {
+        if (!seen[k]) {
+          if (this.rows[k].el.parentNode) this.rows[k].el.parentNode.removeChild(this.rows[k].el);
+          delete this.rows[k];
+        }
+      }
+      // 顺序
+      for (var j = 0; j < list.length; j++) {
+        var r = this.rows[list[j].uid];
+        if (r && body.children[j] !== r.el) body.insertBefore(r.el, body.children[j] || null);
+      }
+    },
+
+    makeRow: function (t) {
+      var el = document.createElement('div');
+      el.className = 'trow';
+      el.innerHTML = '<span class="dot"></span>' +
+        '<div class="mid"><div class="tid"></div><div class="dest"></div></div>' +
+        '<div class="right"><div class="eta"></div><div class="st"></div></div>';
+      el.addEventListener('click', (function (tr) {
+        return function () { if (this.hooks.onSelect) this.hooks.onSelect(tr); };
+      }.bind(this))(t));
+      el.addEventListener('mouseenter', (function (tr) {
+        return function () { if (this.hooks.onHoverTrain) this.hooks.onHoverTrain(tr); };
+      }.bind(this))(t));
+      el.addEventListener('mouseleave', function () {
+        if (this.hooks.onHoverTrain) this.hooks.onHoverTrain(null);
+      }.bind(this));
+      return {
+        el: el,
+        dot: el.querySelector('.dot'),
+        tid: el.querySelector('.tid'),
+        dest: el.querySelector('.dest'),
+        eta: el.querySelector('.eta'),
+        st: el.querySelector('.st'),
+        lastSt: ''
+      };
+    },
+
+    fillRow: function (row, t, sim) {
+      row.el.classList.toggle('sel', sim.sel === t);
+      var mv = sim.currentMove(t);
+      var late = mv && mv.due ? sim.clock - mv.due : 0;
+
+      var danger = (t.st !== 'dwell' && t.st !== 'run' && late > 90) || late > 240;
+      row.el.classList.toggle('danger', danger);
+
+      row.dot.style.color = t.color;
+      row.dot.style.background = t.color;
+
+      var sig = t.name + '|' + t.cls;
+      if (row.lastSig !== sig) {
+        row.lastSig = sig;
+        row.tid.innerHTML = '<span class="cls ' + t.cls.toLowerCase() + '">' + t.clsLabel + '</span>' + t.name;
+      }
+
+      var dest = '—';
+      if (mv && mv.kind === 'stop') {
+        var st = sim.lv.stMap[mv.st];
+        var actP = (mv._plat !== undefined && mv._plat !== null) ? mv._plat : mv.plat;
+        var shown = (actP === 0 || actP === 'T') ? '通过' : (actP + ' 站台');
+        if (actP !== mv.plat) shown += '(改)';
+        dest = (st ? st.name : mv.st) + ' · ' + shown;
+      } else if (mv && mv.exit) dest = '驶离线路';
+      else if (mv) dest = '中转';
+      if (row.dest.textContent !== dest) row.dest.textContent = dest;
+
+      var etaTxt, etaCls = '';
+      if (mv && mv.due) {
+        var d = sim.clock - mv.due;
+        etaTxt = d >= 0 ? ('+' + Math.round(d) + 's') : ('余' + Math.round(-d) + 's');
+        etaCls = d > 60 ? 'late' : (d > -1e9 && d <= 15 ? 'ontime' : '');
+        if (t.st === 'dwell' || t.st === 'run') {
+          if (d > 60) etaCls = 'late'; else etaCls = 'ontime';
+        }
+      } else etaTxt = '';
+      if (row.eta.textContent !== etaTxt) row.eta.textContent = etaTxt;
+      row.eta.className = 'eta ' + etaCls;
+
+      var stTxt = '';
+      switch (t.st) {
+        case 'lane': stTxt = row.el === undefined ? '' : '排队中'; break;
+        case 'hold': stTxt = '待进路'; break;
+        case 'blocked': stTxt = '待发车'; break;
+        case 'run': stTxt = '运行中'; break;
+        case 'dwell': stTxt = '停站中'; break;
+      }
+      if (t.st === 'lane' && sim.lanes[t.lane] && sim.lanes[t.lane].list[0] === t) stTxt = '待进路';
+      if (row.st.textContent !== stTxt) row.st.textContent = stTxt;
+    },
+
+    /* ---------------------------- Toast ---------------------------- */
+    toast: function (msg, kind, key) {
+      var wrap = this.el.toasts;
+      var d = document.createElement('div');
+      d.className = 'toast' + (kind ? ' ' + kind : '');
+      d.innerHTML = (key ? '<span class="k">' + U.esc(key) + '</span>' : '') + '<span>' + U.esc(msg) + '</span>';
+      wrap.appendChild(d);
+      while (wrap.children.length > 4) wrap.removeChild(wrap.firstChild);
+      setTimeout(function () {
+        d.classList.add('out');
+        setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 300);
+      }, 2600);
+    },
+
+    /* ---------------------------- 悬停卡片 ---------------------------- */
+    showHover: function (html, sx, sy) {
+      var h = this.el.hover;
+      if (!html) { h.classList.remove('on'); return; }
+      h.innerHTML = html;
+      h.classList.add('on');
+      var w = h.offsetWidth, ht = h.offsetHeight;
+      var x = sx + 16, y = sy + 16;
+      if (x + w > global.innerWidth - 12) x = sx - w - 16;
+      if (y + ht > global.innerHeight - 12) y = sy - ht - 16;
+      h.style.left = Math.max(8, x) + 'px';
+      h.style.top = Math.max(8, y) + 'px';
+    },
+
+    /* ---------------------------- 选关 ---------------------------- */
+    buildLevels: function (metas) {
+      var grid = $('levelgrid');
+      grid.innerHTML = '';
+      metas.forEach(function (m, i) {
+        var best = TD.UI.best[m.id] || 0;
+        var card = document.createElement('div');
+        card.className = 'lcard';
+        var stars = '';
+        for (var s = 0; s < 3; s++) stars += '<span style="opacity:' + (s < best ? 1 : .2) + '">★</span>';
+        card.innerHTML =
+          '<div class="ln">LINE ' + U.pad2(m.idx) + '</div>' +
+          '<div class="lt">' + U.esc(m.name) + '</div>' +
+          '<div class="le">' + U.esc(m.en) + '</div>' +
+          '<div class="ld">' + U.esc(m.desc) + '</div>' +
+          '<div class="lmeta"><span>列车 <b>' + m.count + '</b></span>' +
+          '<span>站台 <b>' + m.plats + '</b></span>' +
+          '<span>时长 <b>' + Math.round(m.dur / 60) + '′</b></span></div>' +
+          '<div class="lbest">' + stars + '</div>';
+        card.addEventListener('click', function () {
+          if (TD.UI.hooks.onPick) TD.UI.hooks.onPick(i);
+        });
+        grid.appendChild(card);
+      });
+    },
+
+    /* ---------------------------- 简介 ---------------------------- */
+    showIntro: function (lv, meta) {
+      $('introLv').textContent = 'LINE ' + U.pad2(lv.idx);
+      $('introName').textContent = lv.name;
+      $('introEn').textContent = lv.en;
+      $('introDesc').textContent = lv.desc;
+      $('introHint').innerHTML = '<b>要点</b>' + U.esc(lv.hint || '');
+      $('introStats').innerHTML =
+        '<div class="rrow"><span class="rk">列车</span><span class="rv">' + lv.trains.length + '</span></div>' +
+        '<div class="rrow"><span class="rk">站台</span><span class="rv">' + meta.plats + '</span></div>' +
+        '<div class="rrow"><span class="rk">首班</span><span class="rv">' + U.fmtHM(lv.clock0 + lv.trains[0].at) + '</span></div>' +
+        '<div class="rrow"><span class="rk">三星目标</span><span class="rv good">' + U.fmtNum(lv.targets[2]) + '</span></div>';
+      this.showScreen('screen-intro');
+    },
+
+    /* ---------------------------- 结算 ---------------------------- */
+    showResult: function (sim, meta) {
+      var won = sim.state === 'won';
+      var stars = sim.stars();
+      $('resTitle').textContent = won ? (stars >= 3 ? '完美调度' : '调度完成') : '调度失败';
+      $('resTitle').style.color = won ? '#eef5ff' : '#ff9aa6';
+      var box = $('resStars');
+      box.innerHTML = '';
+      for (var i = 0; i < 3; i++) {
+        var d = document.createElement('div');
+        d.className = 'starbig' + (i < stars ? ' on' : '');
+        d.style.animationDelay = (i * 0.12) + 's';
+        d.innerHTML = '<svg viewBox="0 0 24 24"><path d="m12 2.6 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9Z"/></svg>';
+        box.appendChild(d);
+      }
+      $('resRows').innerHTML =
+        '<div class="rrow"><span class="rk">运营收益</span><span class="rv ' + (sim.money >= 0 ? 'good' : 'bad') + '">' + U.fmtNum(sim.money) + '</span></div>' +
+        '<div class="rrow"><span class="rk">准点服务</span><span class="rv good">' + sim.onTime + '</span></div>' +
+        '<div class="rrow"><span class="rk">晚点</span><span class="rv ' + (sim.lateCount ? 'bad' : '') + '">' + sim.lateCount + '</span></div>' +
+        '<div class="rrow"><span class="rk">站台变更</span><span class="rv">' + sim.altCount + '</span></div>' +
+        '<div class="rrow"><span class="rk">调度失误</span><span class="rv ' + (sim.strikes ? 'bad' : '') + '">' + sim.strikes + '</span></div>' +
+        '<div class="rrow"><span class="rk">三星目标</span><span class="rv">' + U.fmtNum(sim.lv.targets[2]) + '</span></div>';
+
+      var next = $('btnResNext');
+      var isLast = sim.lv.idx >= TD.LEVEL_COUNT;
+      next.textContent = isLast ? '完成本次值班' : '进入下一线路';
+      next.style.display = (won && !isLast) ? '' : 'none';
+
+      if (won) this.record(sim.lv.id, stars);
+      this.showScreen('screen-result');
+    },
+
+    /* ---------------------------- 帮助 ---------------------------- */
+    toggleHelp: function () {
+      if (this.screen === 'screen-help') {
+        this.showScreen(this._helpBack || null);
+      } else {
+        this._helpBack = this.screen;
+        this.showScreen('screen-help');
+      }
+    }
+  };
+
+})(window);

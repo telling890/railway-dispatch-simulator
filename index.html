@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>铁路调度模拟器 · Rail Dispatch</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+
+  <!-- ======================= 顶部 HUD ======================= -->
+  <header id="topbar" class="hud">
+    <div class="tb-left">
+      <div class="brand">
+        <span class="brand-cn">铁路调度模拟器</span>
+        <span class="brand-en">RAIL&nbsp;DISPATCH</span>
+      </div>
+      <div class="lvchip">
+        <span class="lvlabel">线路</span>
+        <span id="lvName">—</span>
+      </div>
+    </div>
+    <div class="tb-center">
+      <div class="stat" id="statMoney" title="运营收益">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3.2 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4L4.2 10.9l5.4-.8Z"/></svg>
+        <span id="valMoney">0</span>
+      </div>
+      <div class="stat" id="statStars" title="准点评价">
+        <svg viewBox="0 0 24 24" class="ico star"><path d="m12 2.6 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.5l6.6-.9Z"/></svg>
+        <span id="valStars">0</span>
+      </div>
+      <div class="stat" id="statServed" title="已接发 / 总计">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M3 6h11v7H5.5L3 16V6Zm12 2h4a2 2 0 0 1 2 2v6l-2.5-3H15V8Z"/></svg>
+        <span id="valServed">0/0</span>
+      </div>
+      <div class="stat warn" id="statStrike" title="调度失误">
+        <svg viewBox="0 0 24 24" class="ico"><path d="M12 2 1.8 21h20.4L12 2Zm0 5.2 1 8.4h-2l1-8.4Zm0 10.2a1.35 1.35 0 1 1 0 2.7 1.35 1.35 0 0 1 0-2.7Z"/></svg>
+        <span id="valStrike">0/3</span>
+      </div>
+    </div>
+    <div class="tb-right">
+      <button class="iconbtn" id="btnList" title="列车列表 (L)">
+        <svg viewBox="0 0 24 24"><path d="M3 5h18v2.3H3zM3 10.8h18v2.3H3zM3 16.6h18V19H3z"/></svg>
+      </button>
+      <button class="iconbtn" id="btnHelp" title="操作说明 (H)">
+        <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm.1 15.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm.2-11.4c2.4 0 4.1 1.4 4.1 3.4 0 1.4-.7 2.2-1.9 3-.9.6-1.2 1-1.2 1.9v.4h-2v-.6c0-1.5.5-2.3 1.9-3.2.9-.6 1.2-1 1.2-1.6 0-.8-.7-1.4-1.9-1.4-1.2 0-2 .6-2.3 1.6l-2-.7c.6-1.8 2.1-2.8 4.1-2.8Z"/></svg>
+      </button>
+      <button class="iconbtn" id="btnSound" title="音效 (M)">
+        <svg viewBox="0 0 24 24" id="icoSound"><path d="M4 9h3.3L12 5v14L7.3 15H4V9Zm11.4-.9a5.4 5.4 0 0 1 0 7.8l-1.5-1.5a3.3 3.3 0 0 0 0-4.8l1.5-1.5Z"/></svg>
+      </button>
+      <button class="iconbtn" id="btnMenu" title="菜单 (Esc)">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16v2.2H4zM4 10.9h16v2.2H4zM4 15.8h16V18H4z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================= 右侧列车面板 ======================= -->
+  <aside id="trainpanel" class="hud hidden">
+    <div class="tp-head">
+      <span>列车动态</span>
+      <span class="tp-sub" id="tpSub">0 列在途</span>
+    </div>
+    <div class="tp-body" id="tpBody"></div>
+    <div class="tp-foot">
+      <label class="chk"><input type="checkbox" id="chkAuto" /><span>进路助理</span></label>
+      <span class="hint">开启后自动放行，评分 ×0.6</span>
+    </div>
+  </aside>
+
+  <!-- ======================= 底部时钟 / 倍速 ======================= -->
+  <footer id="bottombar" class="hud">
+    <div class="clockbox">
+      <div class="clockico">
+        <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm.9 4v6.4l4.6 2.7-1 1.6-5.5-3.2V6h1.9Z"/></svg>
+      </div>
+      <div class="clockdigits">
+        <span id="clkHM">08:00</span><span class="clksep">:</span><span id="clkS">00</span>
+      </div>
+    </div>
+    <div class="speedbar" id="speedbar">
+      <button class="spbtn" data-speed="0" title="暂停 (空格)"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg></button>
+      <button class="spbtn" data-speed="1">1×</button>
+      <button class="spbtn" data-speed="3">3×</button>
+      <button class="spbtn" data-speed="10">10×</button>
+      <button class="spbtn" data-speed="25">25×</button>
+    </div>
+    <div class="zoomhint">滚轮缩放 · 拖拽平移 · F 复位</div>
+  </footer>
+
+  <!-- ======================= 浮层：提示 / 悬停 ======================= -->
+  <div id="toasts"></div>
+  <div id="hovercard"></div>
+
+  <!-- ======================= 主菜单 ======================= -->
+  <section class="screen show" id="screen-menu">
+    <div class="sc-inner menu">
+      <div class="logo">
+        <div class="logo-line"></div>
+        <h1>铁路调度模拟器</h1>
+        <div class="logo-en">RAIL DISPATCH SIMULATOR</div>
+        <div class="logo-line"></div>
+      </div>
+      <p class="tagline">按图行车 · 进路联锁 · 分秒必争</p>
+      <div class="menu-btns">
+        <button class="btn primary" id="btnStart">开 始 调 度</button>
+        <button class="btn" id="btnHelp2">操 作 说 明</button>
+      </div>
+      <div class="menu-foot">
+        <span>3 条线路 · 4 座站场 · 54 趟列车</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 选关 ======================= -->
+  <section class="screen" id="screen-levels">
+    <div class="sc-inner levels">
+      <h2>选择线路</h2>
+      <div class="levelgrid" id="levelgrid"></div>
+      <button class="btn ghost" id="btnBackMenu">返回</button>
+    </div>
+  </section>
+
+  <!-- ======================= 帮助 ======================= -->
+  <section class="screen" id="screen-help">
+    <div class="sc-inner help">
+      <h2>操作说明</h2>
+      <div class="helpgrid">
+        <div class="helpcard">
+          <h3>1 · 选择列车</h3>
+          <p>点击地图上的列车，或右侧「列车动态」列表中的一行。选中后，它会要求的目标站台会闪烁。</p>
+        </div>
+        <div class="helpcard">
+          <h3>2 · 开放进路</h3>
+          <p>点击该站台前的<b>信号机</b>（三角旗标），或直接点击闪烁的站台号。联锁会自动把道岔排好并锁闭这条进路。</p>
+        </div>
+        <div class="helpcard">
+          <h3>3 · 注意联锁</h3>
+          <p>两列车若共用同一段轨道或同一组道岔，<b>进路不能同时开放</b>。后到的列车必须等到前车完全出清该区段。</p>
+        </div>
+        <div class="helpcard">
+          <h3>4 · 抢时间</h3>
+          <p>每列车都有图定到达时刻：正点到达收益最高，晚点打折。晚点超过 2 分 30 秒、或列车滞留超过 5 分钟，各记一次调度失误，3 次即告失败。</p>
+        </div>
+        <div class="helpcard">
+          <h3>5 · 站台变更</h3>
+          <p>图定站台被占用时，若前车很快就要发车，<b>等一等</b>往往比改站台更划算；但如果被堵很久，改停同站空闲站台（收益约八折）能救回时间。直通列车<b>不得</b>停靠站台。</p>
+        </div>
+        <div class="helpcard">
+          <h3>6 · 快捷键</h3>
+          <p><kbd>空格</kbd> 暂停 · <kbd>,</kbd><kbd>.</kbd> 调速 · <kbd>1</kbd>–<kbd>9</kbd> 放行到对应站台 · <kbd>F</kbd> 视角复位 · <kbd>L</kbd> 列车列表 · <kbd>M</kbd> 音效 · <kbd>H</kbd> 帮助 · <kbd>Esc</kbd> 菜单</p>
+        </div>
+      </div>
+      <button class="btn ghost" id="btnHelpBack">关闭</button>
+    </div>
+  </section>
+
+  <!-- ======================= 关卡简介 ======================= -->
+  <section class="screen" id="screen-intro">
+    <div class="sc-inner intro">
+      <div class="intro-lv" id="introLv">LINE 01</div>
+      <h2 id="introName">—</h2>
+      <div class="intro-en" id="introEn">—</div>
+      <p class="intro-desc" id="introDesc"></p>
+      <div class="hintbox" id="introHint"></div>
+      <div class="intro-stats" id="introStats"></div>
+      <button class="btn primary" id="btnGo">开 始 调 度</button>
+      <div class="intro-tip">选中列车 → 点击站台放行　·　空格暂停</div>
+    </div>
+  </section>
+
+  <!-- ======================= 结算 ======================= -->
+  <section class="screen" id="screen-result">
+    <div class="sc-inner result">
+      <h2 id="resTitle">调度完成</h2>
+      <div class="resstars" id="resStars"></div>
+      <div class="resrows" id="resRows"></div>
+      <div class="resbtns">
+        <button class="btn primary" id="btnResNext">下一步</button>
+        <button class="btn ghost" id="btnResRetry">重新调度</button>
+        <button class="btn ghost" id="btnResMenu">返回菜单</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 暂停菜单 ======================= -->
+  <section class="screen" id="screen-pause">
+    <div class="sc-inner pause">
+      <h2>调度暂停</h2>
+      <div class="menu-btns">
+        <button class="btn primary" id="btnResume">继续调度</button>
+        <button class="btn" id="btnPauseHelp">操作说明</button>
+        <button class="btn ghost" id="btnPauseRestart">重开本关</button>
+        <button class="btn ghost" id="btnPauseQuit">退出到选关</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="src/util.js"></script>
+<script src="src/graph.js"></script>
+<script src="src/levels.js"></script>
+<script src="src/sim.js"></script>
+<script src="src/render.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

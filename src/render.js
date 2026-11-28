@@ -1,0 +1,911 @@
+/* ============================================================
+   render.js — 蓝图风格渲染（Canvas 2D）
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var TD = global.TD, U = TD.U;
+
+  var C = {
+    bg0: '#05080f',
+    bg1: '#0a1120',
+    dot: 'rgba(120,158,205,',        // + alpha + ')'
+    bed: 'rgba(18,28,44,.80)',
+    rail: '#b9cee4',
+    railDim: 'rgba(150,180,215,.55)',
+    green: '#35e6a1',
+    cyan: '#4cc9f0',
+    amber: '#ffb340',
+    red: '#ff5a6a',
+    gold: '#ffcf5c',
+    plat: 'rgba(86,120,168,.09)',
+    platLine: 'rgba(126,164,214,.30)',
+    platOcc: 'rgba(255,179,64,.13)',
+    txt: '#dce6f4',
+    dim: '#7f93ad',
+    dim2: '#54677f'
+  };
+  TD.COLORS = C;
+
+  /* ---------------------------- 相机 ---------------------------- */
+  function Camera() {
+    this.x = 0; this.y = 0; this.scale = 1;
+    this.w = 1; this.h = 1;
+    this.fitScale = 1;
+  }
+  Camera.prototype.toScreen = function (x, y) {
+    return { x: (x - this.x) * this.scale + this.w / 2, y: (y - this.y) * this.scale + this.h / 2 };
+  };
+  Camera.prototype.toWorld = function (sx, sy) {
+    return { x: (sx - this.w / 2) / this.scale + this.x, y: (sy - this.h / 2) / this.scale + this.y };
+  };
+  Camera.prototype.fit = function (b, w, h, pad) {
+    this.w = w; this.h = h;
+    var padT = pad === undefined ? 44 : pad;
+    var bw = Math.max(1, b.x1 - b.x0), bh = Math.max(1, b.y1 - b.y0);
+    var availW = w - padT * 2;
+    var availH = h - 128;          // 上下 HUD
+    var s = Math.min(availW / bw, availH / bh);
+    this.scale = s; this.fitScale = s;
+    this.x = (b.x0 + b.x1) / 2;
+    this.y = (b.y0 + b.y1) / 2 + 6 / s;
+  };
+  Camera.prototype.zoomAt = function (sx, sy, f) {
+    var before = this.toWorld(sx, sy);
+    this.scale = U.clamp(this.scale * f, this.fitScale * 0.72, this.fitScale * 3.6);
+    var after = this.toWorld(sx, sy);
+    this.x += before.x - after.x;
+    this.y += before.y - after.y;
+  };
+  TD.Camera = Camera;
+
+  /* ---------------------------- 渲染器 ---------------------------- */
+  function Renderer(canvas) {
+    this.cv = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.cam = new Camera();
+    this.dpr = 1;
+    this.lv = null;
+    this.hover = null;
+    this.time = 0;
+    this.resize();
+  }
+  var R = Renderer.prototype;
+
+  R.resize = function () {
+    var dpr = Math.min(global.devicePixelRatio || 1, 2.5);
+    var w = this.cv.clientWidth || global.innerWidth;
+    var h = this.cv.clientHeight || global.innerHeight;
+    this.dpr = dpr;
+    this.cv.width = Math.round(w * dpr);
+    this.cv.height = Math.round(h * dpr);
+    this.w = w; this.h = h;
+    this.cam.w = w; this.cam.h = h;
+    if (this.lv) this.fit();
+  };
+
+  R.setLevel = function (lv) {
+    this.lv = lv;
+    this.buildSleepers();
+    this.fit();
+  };
+
+  /** 预计算轨枕刻度（增加轨道质感） */
+  R.buildSleepers = function () {
+    this.sleepers = [];
+    if (!this.lv) return;
+    var g = this.lv.g, step = 15;
+    for (var id in g.edges) {
+      var poly = g.edges[id].poly;
+      var n = Math.floor(poly.len / step);
+      for (var i = 1; i < n; i++) {
+        var p = U.polyAt(poly, i * step);
+        this.sleepers.push(p);
+      }
+    }
+  };
+
+  R.fit = function () {
+    if (!this.lv) return;
+    this.cam.fit(this.lv.bounds, this.w, this.h, 46);
+  };
+
+  /* ---------------------------- 主绘制 ---------------------------- */
+  R.draw = function (sim, dt) {
+    this.time += dt;
+    var ctx = this.ctx, cam = this.cam;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+
+    this.drawBackground(ctx);
+
+    if (!this.lv || !sim) return;
+
+    // 世界变换
+    ctx.save();
+    ctx.translate(this.w / 2, this.h / 2);
+    ctx.scale(cam.scale, cam.scale);
+    ctx.translate(-cam.x, -cam.y);
+
+    this.drawApproaches(ctx, sim);
+    this.drawStationHall(ctx);
+    this.drawTracks(ctx, sim);
+    this.drawRoutes(ctx, sim);
+    this.drawJoints(ctx);
+    this.drawPlatforms(ctx, sim);
+    this.drawStations(ctx);
+    this.drawSignals(ctx, sim);
+    this.drawPreview(ctx, sim);
+    this.drawTrains(ctx, sim);
+    this.drawHoverWorld(ctx, sim);
+
+    ctx.restore();
+
+    this.drawLabels(ctx, sim);
+    this.drawVignette(ctx);
+  };
+
+  /* ---------------------------- 背景 ---------------------------- */
+  R.drawBackground = function (ctx) {
+    var g = ctx.createLinearGradient(0, 0, 0, this.h);
+    g.addColorStop(0, '#070b14');
+    g.addColorStop(0.5, '#050810');
+    g.addColorStop(1, '#03060c');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, this.w, this.h);
+
+    // 网格点
+    var cam = this.cam;
+    var step = 44;
+    while (step * cam.scale < 26) step *= 2;
+    var x0 = cam.toWorld(0, 0), x1 = cam.toWorld(this.w, this.h);
+    var sx = Math.floor(x0.x / step) * step, sy = Math.floor(x0.y / step) * step;
+    ctx.fillStyle = 'rgba(110,150,200,.13)';
+    var r = Math.max(0.6, cam.scale * 0.9);
+    var major = step * 5;
+    for (var wx = sx; wx < x1.x + step; wx += step) {
+      for (var wy = sy; wy < x1.y + step; wy += step) {
+        var p = cam.toScreen(wx, wy);
+        var isMajor = (Math.round(wx / step) % 5 === 0) && (Math.round(wy / step) % 5 === 0);
+        ctx.globalAlpha = isMajor ? 0.30 : 0.13;
+        ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // 顶部/底部渐隐
+    var g2 = ctx.createLinearGradient(0, 0, 0, this.h);
+    g2.addColorStop(0, 'rgba(4,7,13,.72)');
+    g2.addColorStop(0.16, 'rgba(4,7,13,0)');
+    g2.addColorStop(0.86, 'rgba(4,7,13,0)');
+    g2.addColorStop(1, 'rgba(4,7,13,.78)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, this.w, this.h);
+  };
+
+  R.drawVignette = function (ctx) {
+    var g = ctx.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.28,
+      this.w / 2, this.h / 2, Math.max(this.w, this.h) * 0.78);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,.55)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, this.w, this.h);
+  };
+
+  /* ---------------------------- 入口/出口 ---------------------------- */
+  R.drawApproaches = function (ctx, sim) {
+    var lv = this.lv, cam = this.cam;
+    var lw = 1 / cam.scale;
+
+    var lineW = 7 * lw;
+    lv.inbounds.forEach(function (ib) {
+      var x0 = ib.sigX - 1150;
+      ctx.strokeStyle = 'rgba(24,36,56,.85)';
+      ctx.lineWidth = lineW;
+      ctx.beginPath(); ctx.moveTo(x0, ib.y); ctx.lineTo(ib.sigX, ib.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(150,180,215,.42)';
+      ctx.lineWidth = 1.7 * lw;
+      ctx.beginPath(); ctx.moveTo(x0, ib.y); ctx.lineTo(ib.sigX, ib.y); ctx.stroke();
+      // 闭塞分区标记
+      ctx.strokeStyle = 'rgba(110,150,200,.28)';
+      ctx.lineWidth = 1 * lw;
+      for (var x = ib.sigX - ib.slotGap; x > x0; x -= ib.slotGap) {
+        ctx.beginPath();
+        ctx.moveTo(x, ib.y - 9 * lw); ctx.lineTo(x, ib.y + 9 * lw); ctx.stroke();
+      }
+    });
+
+    lv.exits.forEach(function (ex) {
+      var x1 = ex.x1;
+      ctx.strokeStyle = 'rgba(24,36,56,.85)';
+      ctx.lineWidth = lineW;
+      ctx.beginPath(); ctx.moveTo(ex.x, ex.y); ctx.lineTo(x1, ex.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(150,180,215,.30)';
+      ctx.lineWidth = 1.7 * lw;
+      ctx.beginPath(); ctx.moveTo(ex.x, ex.y); ctx.lineTo(x1, ex.y); ctx.stroke();
+    });
+  };
+
+  /* ---------------------------- 轨道 ---------------------------- */
+  R.drawTracks = function (ctx, sim) {
+    var g = this.lv.g, cam = this.cam, lw = 1 / cam.scale;
+    var edges = g.edges;
+    ctx.lineCap = 'round';
+
+    // 道床
+    ctx.strokeStyle = C.bed;
+    ctx.lineWidth = 6.6 * lw;
+    for (var id in edges) {
+      if (!U.polyPath(ctx, edges[id].poly)) continue;
+      ctx.stroke();
+    }
+
+    // 轨枕
+    if (this.sleepers && this.sleepers.length && cam.scale > 0.45) {
+      var half = 3.1 * lw;
+      ctx.strokeStyle = 'rgba(126,158,196,.22)';
+      ctx.lineWidth = 1.5 * lw;
+      ctx.beginPath();
+      for (var s = 0; s < this.sleepers.length; s++) {
+        var p = this.sleepers[s];
+        var nx = -Math.sin(p.ang) * half, ny = Math.cos(p.ang) * half;
+        ctx.moveTo(p.x - nx, p.y - ny);
+        ctx.lineTo(p.x + nx, p.y + ny);
+      }
+      ctx.stroke();
+    }
+
+    // 轨面
+    ctx.strokeStyle = 'rgba(208,226,246,.96)';
+    ctx.lineWidth = 1.7 * lw;
+    for (var id2 in edges) {
+      if (!U.polyPath(ctx, edges[id2].poly)) continue;
+      ctx.stroke();
+    }
+  };
+
+  /* ---------------------------- 展开的进路 ---------------------------- */
+  R.drawRoutes = function (ctx, sim) {
+    var cam = this.cam, lw = 1 / cam.scale;
+    var t = this.time;
+    ctx.lineCap = 'round';
+    for (var i = 0; i < sim.trains.length; i++) {
+      var tr = sim.trains[i];
+      var r = tr.activeRoute;
+      if (!r) continue;
+      var col = r.exitMode ? C.cyan : (tr.alt ? C.amber : C.green);
+      if (tr.mvExit) col = C.cyan;
+      var pts = r.seqPts || null;
+      if (!pts) {
+        pts = this.lv.g.seqPoints(r.seq, r.from);
+        r.seqPts = pts;
+      }
+      // 外发光
+      ctx.strokeStyle = U.rgba(col, 0.16);
+      ctx.lineWidth = 9 * lw;
+      if (U.polyPath(ctx, { pts: pts })) ctx.stroke();
+      // 主线
+      ctx.strokeStyle = U.rgba(col, 0.92);
+      ctx.lineWidth = 2.2 * lw;
+      if (U.polyPath(ctx, { pts: pts })) ctx.stroke();
+      // 流动虚线
+      ctx.save();
+      ctx.strokeStyle = U.rgba('#ffffff', 0.55);
+      ctx.lineWidth = 1.6 * lw;
+      ctx.setLineDash([10 * lw, 26 * lw]);
+      ctx.lineDashOffset = -t * 120 * lw;
+      if (U.polyPath(ctx, { pts: pts })) ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  /* ---------------------------- 道岔 / 节点 ---------------------------- */
+  R.drawJoints = function (ctx) {
+    var g = this.lv.g, cam = this.cam, lw = 1 / cam.scale;
+    ctx.strokeStyle = 'rgba(140,175,215,.5)';
+    ctx.lineWidth = 1.2 * lw;
+    for (var i = 0; i < g.switches.length; i++) {
+      var n = g.nodes[g.switches[i]];
+      var a = 4.4 * lw;
+      ctx.beginPath();
+      ctx.moveTo(n.x - a, n.y - a); ctx.lineTo(n.x + a, n.y + a);
+      ctx.moveTo(n.x + a, n.y - a); ctx.lineTo(n.x - a, n.y + a);
+      ctx.stroke();
+    }
+  };
+
+  /* ---------------------------- 站房轮廓 ---------------------------- */
+  R.drawStationHall = function (ctx) {
+    var lw = 1 / this.cam.scale;
+    for (var i = 0; i < this.lv.stations.length; i++) {
+      var st = this.lv.stations[i];
+      if (!st.platforms.length) continue;
+      var minY = Infinity, maxY = -Infinity;
+      for (var k = 0; k < st.platforms.length; k++) {
+        minY = Math.min(minY, st.platforms[k].y);
+        maxY = Math.max(maxY, st.platforms[k].y);
+      }
+      var pad = 28 * lw;
+      var x = st.platX - st.rectW / 2 - 30;
+      var y = minY - pad, w = st.rectW + 60, h = (maxY - minY) + pad * 2;
+      U.roundRect(ctx, x, y, w, h, 7);
+      ctx.fillStyle = 'rgba(64,104,158,.040)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(110,150,200,.14)';
+      ctx.lineWidth = 1 * lw;
+      ctx.setLineDash([11 * lw, 9 * lw]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  };
+
+  /* ---------------------------- 站台 ---------------------------- */
+  R.drawPlatforms = function (ctx, sim) {
+    var lw = 1 / this.cam.scale;
+    var pulse = 0.5 + 0.5 * Math.sin(this.time * 4.2);
+    var selTarget = null;
+    if (sim.sel) {
+      var mv0 = sim.currentMove(sim.sel);
+      if (mv0 && mv0.kind === 'stop') selTarget = { st: mv0.st, plat: mv0.plat };
+    }
+    // 有列车在等着进这个站台 → 淡琥珀色提示
+    var want = Object.create(null);
+    for (var wi = 0; wi < sim.trains.length; wi++) {
+      var wt = sim.trains[wi];
+      if (wt.st !== 'lane' && wt.st !== 'hold') continue;
+      if (wt.st === 'lane' && sim.lanes[wt.lane].list[0] !== wt) continue;
+      var wmv = sim.currentMove(wt);
+      if (wmv && wmv.kind === 'stop') want[wmv.st + '#' + (wmv.thru ? 0 : wmv.plat)] = true;
+    }
+
+    for (var s = 0; s < this.lv.stations.length; s++) {
+      var st = this.lv.stations[s];
+      for (var i = 0; i < st.platforms.length; i++) {
+        var pl = st.platforms[i];
+        var occ = sim.occupant(st.id, pl.no);
+        var h = 21 * lw, w = (pl.x1 - pl.x0);
+        var x = pl.x0, y = pl.y - h / 2;
+
+        U.roundRect(ctx, x, y, w, h, 2.5 * lw);
+        ctx.fillStyle = occ ? 'rgba(255,179,64,.10)' : 'rgba(86,120,168,.075)';
+        ctx.fill();
+        ctx.strokeStyle = occ ? 'rgba(255,179,64,.45)' : 'rgba(126,164,214,.26)';
+        ctx.lineWidth = 1 * lw;
+        ctx.stroke();
+
+        // 站台两端的斜切
+        ctx.strokeStyle = 'rgba(126,164,214,.40)';
+        ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(x - 6 * lw, y + h);
+        ctx.moveTo(x + w, y); ctx.lineTo(x + w + 6 * lw, y + h);
+        ctx.stroke();
+
+        // 停站进度
+        if (occ && occ.st === 'dwell' && occ.dwellMax > 0.5) {
+          var f = U.clamp(occ.dwellT / occ.dwellMax, 0, 1);
+          ctx.fillStyle = 'rgba(76,201,240,.55)';
+          ctx.fillRect(x + 2 * lw, pl.y + h / 2 - 2.2 * lw, (w - 4 * lw) * f, 1.6 * lw);
+        }
+
+        // 选中目标高亮
+        if (selTarget && selTarget.st === st.id && selTarget.plat === pl.no) {
+          ctx.strokeStyle = U.rgba(C.green, 0.45 + 0.55 * pulse);
+          ctx.lineWidth = 1.8 * lw;
+          U.roundRect(ctx, x - 2 * lw, y - 2 * lw, w + 4 * lw, h + 4 * lw, 3.5 * lw);
+          ctx.stroke();
+        } else if (want[st.id + '#' + pl.no]) {
+          ctx.strokeStyle = U.rgba(C.amber, 0.20 + 0.30 * pulse);
+          ctx.lineWidth = 1.3 * lw;
+          U.roundRect(ctx, x - 3 * lw, y - 3 * lw, w + 6 * lw, h + 6 * lw, 4 * lw);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 通过线
+    for (var s2 = 0; s2 < this.lv.stations.length; s2++) {
+      var st2 = this.lv.stations[s2];
+      if (!st2.bypassNode) continue;
+      var bn = this.lv.g.nodes[st2.bypassNode];
+      var h2 = 18 * lw, w2 = st2.rectW * 1.05;
+      U.roundRect(ctx, bn.x - w2 / 2, bn.y - h2 / 2, w2, h2, 2.5 * lw);
+      ctx.fillStyle = 'rgba(76,201,240,.045)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(76,201,240,.26)';
+      ctx.lineWidth = 1 * lw;
+      ctx.setLineDash([5 * lw, 5 * lw]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  };
+
+  /* ---------------------------- 站名牌（只画牌子，文字在标签层） ---------------------------- */
+  R.drawStations = function (ctx) {
+    var cam = this.cam;
+    for (var i = 0; i < this.lv.stations.length; i++) {
+      var st = this.lv.stations[i];
+      if (!st.platforms.length) continue;
+      var minY = Infinity;
+      for (var k = 0; k < st.platforms.length; k++) minY = Math.min(minY, st.platforms[k].y);
+      var px = st.platX, py = minY - 46;
+      var tan = st.plate === 'tan';
+      var bw = Math.max(96, st.name.length * 17 + 26), bh = 24;
+      var x = px - bw / 2, y = py - bh / 2;
+      st._plate = { x: px, y: py, w: bw, h: bh, tan: tan };
+
+      ctx.save();
+      ctx.shadowColor = tan ? 'rgba(220,190,120,.5)' : 'rgba(76,201,240,.5)';
+      ctx.shadowBlur = 14 * cam.scale;
+      U.roundRect(ctx, x, y, bw, bh, 2);
+      ctx.fillStyle = tan ? 'rgba(110,93,54,.94)' : 'rgba(14,80,86,.94)';
+      ctx.fill();
+      ctx.restore();
+
+      U.roundRect(ctx, x, y, bw, bh, 2);
+      ctx.strokeStyle = tan ? 'rgba(230,206,150,.85)' : 'rgba(90,220,230,.7)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = tan ? '#e8d9a8' : '#63e3ee';
+      ctx.fillRect(x + 4, y + 5, 2.6, bh - 10);
+
+      // 指向站台的小三角
+      ctx.beginPath();
+      ctx.moveTo(px, y + bh + 1);
+      ctx.lineTo(px - 4.5, y + bh + 8);
+      ctx.lineTo(px + 4.5, y + bh + 8);
+      ctx.closePath();
+      ctx.fillStyle = tan ? 'rgba(230,206,150,.45)' : 'rgba(90,220,230,.45)';
+      ctx.fill();
+    }
+  };
+
+  /* ---------------------------- 信号机 ---------------------------- */
+  R.drawSignals = function (ctx, sim) {
+    var lw = 1 / this.cam.scale;
+    var openIn = Object.create(null);    // 目标节点 → 占用(true)
+    var openOut = Object.create(null);
+    for (var i = 0; i < sim.trains.length; i++) {
+      var tr = sim.trains[i], r = tr.activeRoute;
+      if (!r) continue;
+      var dest = r.nodes[r.nodes.length - 1].id;
+      if (tr.mvExit) openOut[dest] = true; else openIn[dest] = true;
+    }
+    var blink = 0.55 + 0.45 * Math.sin(this.time * 6);
+
+    for (var s = 0; s < this.lv.stations.length; s++) {
+      var st = this.lv.stations[s];
+      for (var k = 0; k < st.platforms.length; k++) {
+        var pl = st.platforms[k];
+        var occ = sim.occupant(st.id, pl.no);
+        var inOpen = !!openIn[pl.node];
+        var outOpen = !!openOut[pl.node];
+        // 到达信号（左）
+        this.signal(ctx, pl.x0 - 20 * lw, pl.y, 1, inOpen ? C.green : C.red,
+          lw, inOpen ? (0.85 + 0.15 * blink) : (occ ? 0.62 : 0.42));
+        // 出发信号（右）
+        this.signal(ctx, pl.x1 + 20 * lw, pl.y, -1, outOpen ? C.green : C.red,
+          lw, outOpen ? (0.85 + 0.15 * blink) : 0.34);
+      }
+    }
+
+    // 入口信号机
+    for (var ib = 0; ib < this.lv.inbounds.length; ib++) {
+      var inb = this.lv.inbounds[ib];
+      var busy = false;
+      for (var j = 0; j < sim.trains.length; j++) {
+        var t2 = sim.trains[j];
+        if (t2.st === 'lane' && t2.lane === inb.id) continue;
+        var r2 = t2.activeRoute;
+        if (!r2) continue;
+        if (r2.nodes[0] && r2.nodes[0].id === inb.node) { busy = true; break; }
+      }
+      this.signal(ctx, inb.sigX - 14 * lw, inb.y, 1, busy ? C.red : C.green, lw, busy ? 1 : blink * 0.8);
+    }
+  };
+
+  R.signal = function (ctx, x, y, dir, color, lw, alpha) {
+    ctx.save();
+    ctx.globalAlpha = U.clamp(alpha, 0, 1);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, 2.3 * lw, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.moveTo(x + dir * 3.2 * lw, y - 5.2 * lw);
+    ctx.lineTo(x + dir * 11 * lw, y - 3.4 * lw);
+    ctx.lineTo(x + dir * 11 * lw, y + 3.4 * lw);
+    ctx.lineTo(x + dir * 3.2 * lw, y + 5.2 * lw);
+    ctx.closePath();
+    ctx.fillStyle = U.rgba(color, 0.22);
+    ctx.fill();
+    ctx.strokeStyle = U.rgba(color, 0.9);
+    ctx.lineWidth = 0.95 * lw;
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  /* ---------------------------- 进路预览 ---------------------------- */
+  R.drawPreview = function (ctx, sim) {
+    var pv = this.preview;
+    if (!pv || !pv.pts) return;
+    var lw = 1 / this.cam.scale;
+    var ok = pv.ok && !pv.blocker;
+    var col = ok ? C.green : C.red;
+    ctx.save();
+    ctx.strokeStyle = U.rgba(col, 0.75);
+    ctx.lineWidth = 2 * lw;
+    ctx.setLineDash([9 * lw, 7 * lw]);
+    ctx.lineDashOffset = -this.time * 60 * lw;
+    if (U.polyPath(ctx, { pts: pv.pts })) ctx.stroke();
+    ctx.restore();
+    // 终点标记
+    var last = pv.pts[pv.pts.length - 1];
+    ctx.strokeStyle = U.rgba(col, 0.9);
+    ctx.lineWidth = 1.5 * lw;
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 11 * lw, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+
+  /* ---------------------------- 列车 ---------------------------- */
+  R.drawTrains = function (ctx, sim) {
+    var lw = 1 / this.cam.scale;
+    var CH = TD.CAR_H;
+
+    for (var i = 0; i < sim.trains.length; i++) {
+      var tr = sim.trains[i];
+      if (tr.st === 'done') continue;
+      var cars = sim.carPos(tr);
+      var ang = sim.posOf(tr).ang;
+      var selected = sim.sel === tr;
+
+      // 选中光圈
+      if (selected) {
+        var hp = sim.posOf(tr);
+        ctx.save();
+        ctx.strokeStyle = U.rgba(C.green, 0.5 + 0.5 * Math.sin(this.time * 5));
+        ctx.lineWidth = 1.6 * lw;
+        ctx.beginPath(); ctx.arc(hp.x, hp.y, 26 * lw, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+
+      // 车头灯
+      var head = cars[0];
+      ctx.save();
+      var lg = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, 34 * lw);
+      lg.addColorStop(0, U.rgba('#ffffff', 0.16));
+      lg.addColorStop(0.4, U.rgba(tr.color, 0.10));
+      lg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath(); ctx.arc(head.x, head.y, 34 * lw, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      // 车底连线（过岔时把车厢串成一条车体）
+      if (cars.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(24,42,66,.55)';
+        ctx.lineWidth = CH + 2 * lw;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cars[0].x, cars[0].y);
+        for (var ci = 1; ci < cars.length; ci++) ctx.lineTo(cars[ci].x, cars[ci].y);
+        ctx.stroke();
+        ctx.strokeStyle = '#dbe6f2';
+        ctx.lineWidth = CH;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 车身
+      for (var c = cars.length - 1; c >= 0; c--) {
+        var p = cars[c];
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.ang || ang);
+        var w = TD.CAR_LEN, h = CH, r = 2.2 * lw;
+        // 底影
+        ctx.fillStyle = 'rgba(0,0,0,.5)';
+        U.roundRect(ctx, -w / 2 + 1.2 * lw, -h / 2 + 2.6 * lw, w, h, r);
+        ctx.fill();
+        // 车体
+        var bodyG = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+        bodyG.addColorStop(0, '#f8fbfe');
+        bodyG.addColorStop(0.45, '#e4edf7');
+        bodyG.addColorStop(1, '#a8bccf');
+        U.roundRect(ctx, -w / 2, -h / 2, w, h, r);
+        ctx.fillStyle = bodyG;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(24,42,66,.55)';
+        ctx.lineWidth = 0.8 * lw;
+        ctx.stroke();
+        // 窗带
+        ctx.fillStyle = 'rgba(20,36,58,.82)';
+        ctx.fillRect(-w / 2 + 3 * lw, -h / 2 + 3.6 * lw, w - 6 * lw, h - 10.4 * lw);
+        ctx.strokeStyle = 'rgba(190,214,238,.28)';
+        ctx.lineWidth = 0.7 * lw;
+        for (var q = 1; q < 3; q++) {
+          var xx = -w / 2 + 3 * lw + (w - 6 * lw) * q / 3;
+          ctx.beginPath();
+          ctx.moveTo(xx, -h / 2 + 3.6 * lw);
+          ctx.lineTo(xx, h / 2 - 6.8 * lw);
+          ctx.stroke();
+        }
+        // 车型色带
+        ctx.fillStyle = tr.color;
+        ctx.fillRect(-w / 2 + 1.4 * lw, h / 2 - 4.2 * lw, w - 2.8 * lw, 2.1 * lw);
+        // 顶部高光
+        ctx.fillStyle = 'rgba(255,255,255,.55)';
+        ctx.fillRect(-w / 2 + 2 * lw, -h / 2 + 1.1 * lw, w - 4 * lw, 1.1 * lw);
+        ctx.restore();
+      }
+
+      // 车头方向标记
+      var hp2 = cars[0];
+      ctx.save();
+      ctx.translate(hp2.x, hp2.y);
+      ctx.rotate(hp2.ang || ang);
+      ctx.fillStyle = U.rgba(tr.color, 0.95);
+      ctx.beginPath();
+      ctx.moveTo(TD.CAR_LEN / 2 + 3.4 * lw, 0);
+      ctx.lineTo(TD.CAR_LEN / 2 - 2.4 * lw, -4.6 * lw);
+      ctx.lineTo(TD.CAR_LEN / 2 - 2.4 * lw, 4.6 * lw);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 到站闪光
+      if (tr.flash > 0) {
+        var fp = sim.posOf(tr);
+        ctx.save();
+        ctx.globalAlpha = tr.flash * 0.55;
+        ctx.strokeStyle = tr.arrived && tr.arrived.kind === 'ok' ? C.green : C.amber;
+        ctx.lineWidth = 2.2 * lw;
+        var rr = (1 - tr.flash) * 46 * lw + 14 * lw;
+        ctx.beginPath(); ctx.arc(fp.x, fp.y, rr, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+
+      // 等待中的红点
+      if (tr.st === 'hold' || tr.st === 'blocked') {
+        var wp = sim.posOf(tr);
+        ctx.save();
+        ctx.globalAlpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.time * 6));
+        ctx.fillStyle = tr.waitT > 60 ? C.red : C.amber;
+        ctx.beginPath(); ctx.arc(wp.x, wp.y - 15 * lw, 3 * lw, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+  };
+
+  /* ---------------------------- 悬停 ---------------------------- */
+  R.drawHoverWorld = function (ctx, sim) {
+    if (!this.hover) return;
+    var lw = 1 / this.cam.scale;
+    var hv = this.hover;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,.5)';
+    ctx.lineWidth = 1.2 * lw;
+    if (hv.type === 'plat') {
+      var pl = hv.plat;
+      U.roundRect(ctx, pl.x0 - 3 * lw, pl.y - 18 * lw, (pl.x1 - pl.x0) + 6 * lw, 36 * lw, 4 * lw);
+      ctx.stroke();
+    } else if (hv.type === 'train') {
+      var p = sim.posOf(hv.train);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 22 * lw, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  /* ---------------------------- 文字（屏幕空间） ---------------------------- */
+  R.drawText = function (ctx, str, x, y, o) {
+    o = o || {};
+    var cam = this.cam;
+    var p = cam.toScreen(x, y);
+    var size = o.size || 12;
+    ctx.save();
+    ctx.font = (o.weight || 600) + ' ' + size + 'px ' + (o.mono ? 'ui-monospace,Consolas,monospace' : '"PingFang SC","Microsoft YaHei",system-ui,sans-serif');
+    ctx.textAlign = o.align || 'center';
+    ctx.textBaseline = o.baseline || 'middle';
+    if (o.spacing) ctx.letterSpacing = o.spacing + 'px';
+    if (o.shadow) {
+      ctx.shadowColor = 'rgba(0,0,0,.85)';
+      ctx.shadowBlur = 6;
+    }
+    ctx.fillStyle = o.color || '#fff';
+    ctx.fillText(str, p.x, p.y);
+    ctx.restore();
+  };
+
+  /* ---------------------------- 标签层 ---------------------------- */
+  R.drawLabels = function (ctx, sim) {
+    var cam = this.cam;
+    var placed = [];
+    var me = this;
+
+    function hits(b) {
+      for (var i = 0; i < placed.length; i++) {
+        var q = placed[i];
+        if (b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y) return true;
+      }
+      return false;
+    }
+
+    var scale = U.clamp(cam.scale, 0.55, 1.2);
+
+    // 站名牌文字
+    for (var si = 0; si < this.lv.stations.length; si++) {
+      var stt = this.lv.stations[si];
+      if (!stt._plate) continue;
+      var pl0 = stt._plate;
+      var sp0 = cam.toScreen(pl0.x, pl0.y);
+      me.drawText(ctx, stt.name, pl0.x + 3 / cam.scale, pl0.y, {
+        size: 14, weight: 800, color: pl0.tan ? '#fff8e2' : '#dcfeff',
+        align: 'center', baseline: 'middle', spacing: 1.5
+      });
+      if (stt.en) {
+        me.drawText(ctx, stt.en, pl0.x, pl0.y - 20, {
+          size: 8, weight: 700, color: pl0.tan ? 'rgba(230,206,150,.7)' : 'rgba(120,225,235,.7)',
+          align: 'center', baseline: 'middle', spacing: 2.6
+        });
+      }
+    }
+
+    // 入口方向说明
+    for (var i = 0; i < this.lv.inbounds.length; i++) {
+      var ib = this.lv.inbounds[i];
+      var p = cam.toScreen(ib.sigX - 250, ib.y - 24);
+      if (p.x > -100 && p.x < this.w + 100) {
+        me.drawText(ctx, ib.label, ib.sigX - 250, ib.y - 24, {
+          size: 10, weight: 600, color: 'rgba(120,150,185,.6)', align: 'center', spacing: 2
+        });
+      }
+    }
+    for (var e = 0; e < this.lv.exits.length; e++) {
+      var ex = this.lv.exits[e];
+      me.drawText(ctx, ex.label, ex.x + 130, ex.y - 24, {
+        size: 10, weight: 600, color: 'rgba(120,150,185,.6)', align: 'center', spacing: 2
+      });
+    }
+
+    // 站台号
+    for (var s = 0; s < this.lv.stations.length; s++) {
+      var st = this.lv.stations[s];
+      for (var k = 0; k < st.platforms.length; k++) {
+        var pl = st.platforms[k];
+        var pp = cam.toScreen(pl.x, pl.y);
+        var occ = sim.occupant(st.id, pl.no);
+        me.drawText(ctx, String(pl.no), pl.x, pl.y + 0.5, {
+          size: 13 * scale, weight: 700, mono: true,
+          color: occ ? 'rgba(255,205,120,.95)' : 'rgba(178,205,232,.62)'
+        });
+        if (occ) {
+          me.drawText(ctx, occ.name, pl.x + 42, pl.y + 0.5, {
+            size: 8.4 * scale, weight: 700, mono: true,
+            color: U.rgba(occ.color, 0.62), align: 'left'
+          });
+        }
+      }
+      // 通过线
+      if (st.bypassNode) {
+        var bn = this.lv.g.nodes[st.bypassNode];
+        me.drawText(ctx, '通过线', bn.x, bn.y, {
+          size: 10 * scale, weight: 700, color: 'rgba(110,220,240,.55)', spacing: 2
+        });
+      }
+    }
+
+    // 列车标签
+    for (var t = 0; t < sim.trains.length; t++) {
+      var tr = sim.trains[t];
+      if (tr.st === 'done') continue;
+      var pos = sim.posOf(tr);
+      var sp = cam.toScreen(pos.x, pos.y);
+      if (sp.x < -260 || sp.x > this.w + 260 || sp.y < -120 || sp.y > this.h + 120) continue;
+
+      var mv = sim.currentMove(tr);
+      var dueTxt = mv && mv.due ? U.fmtHM(mv.due) : '';
+      var destTxt = '';
+      if (mv && mv.kind === 'stop') {
+        var stt = this.lv.stMap[mv.st];
+        var actP = (mv._plat !== undefined && mv._plat !== null) ? mv._plat : mv.plat;
+        var shown = (actP === 0 || actP === 'T') ? '通过' : (actP + ' 站台');
+        if (actP !== mv.plat) shown += '(改)';
+        destTxt = shown;
+        if (stt) destTxt = stt.name + ' · ' + destTxt;
+      } else if (mv && mv.exit) {
+        destTxt = '驶离';
+      } else {
+        destTxt = '中转';
+      }
+
+      var late = mv && mv.due ? sim.clock - mv.due : 0;
+      var statusCol = tr.color;
+      var statusTxt = '';
+      if (tr.st === 'dwell') {
+        var left = Math.max(0, tr.dwellMax - tr.dwellT);
+        statusTxt = '停站 ' + Math.ceil(left) + 's';
+        statusCol = C.cyan;
+      } else if (tr.st === 'hold' || tr.st === 'lane') {
+        statusTxt = '待进路';
+        statusCol = C.amber;
+      } else if (tr.st === 'blocked') {
+        statusTxt = '待发车';
+        statusCol = C.amber;
+      } else if (tr.st === 'run') {
+        statusTxt = '运行';
+        statusCol = C.green;
+      }
+
+      var lines = [];
+      var head = tr.name;
+      var sub = destTxt + (dueTxt ? '  ' + dueTxt : '');
+      var size1 = 11.5, size2 = 9.5;
+      var w1 = head.length * 7.2 + 16;
+      var w2 = sub.length * 6.2 + 12;
+      var bw = Math.max(w1, w2) + 46;
+      var bh = 30;
+
+      var bx = U.clamp(sp.x - bw / 2, 6, this.w - bw - 6);
+      var by = U.clamp(sp.y + 22, 66, this.h - bh - 62);
+      var box = { x: bx, y: by, w: bw, h: bh, prio: tr.st === 'hold' || tr.st === 'lane' };
+      if (tr.st === 'dwell' || tr.st === 'run') {
+        if (hits(box) && !(sim.sel === tr)) continue;
+      }
+      placed.push(box);
+
+      // 背板
+      ctx.save();
+      ctx.globalAlpha = 0.94;
+      U.roundRect(ctx, bx, by, bw, bh, 3);
+      ctx.fillStyle = sim.sel === tr ? 'rgba(16,46,38,.96)' : 'rgba(8,14,24,.90)';
+      ctx.fill();
+      ctx.strokeStyle = sim.sel === tr ? U.rgba(C.green, 0.75) : 'rgba(96,132,180,.30)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // 左侧色条
+      ctx.fillStyle = tr.color;
+      ctx.fillRect(bx + 1, by + 3, 2.5, bh - 6);
+      ctx.restore();
+
+      // 车次
+      ctx.save();
+      ctx.font = '700 ' + size1 + 'px ui-monospace,Consolas,monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#eaf3ff';
+      ctx.fillText(tr.name, bx + 9, by + 11);
+      ctx.restore();
+
+      // 状态
+      ctx.save();
+      ctx.font = '700 ' + size2 + 'px ui-monospace,Consolas,monospace';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = statusCol;
+      ctx.fillText(statusTxt, bx + bw - 8, by + 11);
+      ctx.restore();
+
+      // 目的地
+      ctx.save();
+      ctx.font = '600 ' + size2 + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(150,175,205,.95)';
+      ctx.fillText(sub.slice(0, 30), bx + 9, by + 22);
+      ctx.restore();
+
+      // 晚点角标
+      if (late > 60 && mv && mv.kind === 'stop') {
+        ctx.save();
+        ctx.font = '700 9px ui-monospace,Consolas,monospace';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = C.red;
+        ctx.fillText('+' + Math.floor(late / 60) + ':' + U.pad2(Math.floor(late % 60)), bx + bw - 8, by + 22);
+        ctx.restore();
+      }
+    }
+  };
+
+  TD.Renderer = Renderer;
+
+})(window);

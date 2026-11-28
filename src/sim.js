@@ -1,0 +1,647 @@
+/* ============================================================
+   sim.js — 行车仿真：列车状态机 / 进路联锁 / 时刻表 / 计分
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var TD = global.TD, U = TD.U;
+
+  var ENTRY_LEN = 1400;
+  var CAR_LEN = 26, CAR_GAP = 1.4;
+  TD.CAR_H = 16;
+
+  var CLASS_INFO = {
+    Com: { label: '通勤', color: '#5fd8f5', base: 220 },
+    Reg: { label: '地区', color: '#7ee08f', base: 300 },
+    IC: { label: '城际', color: '#ff7288', base: 520 }
+  };
+  TD.CLASS_INFO = CLASS_INFO;
+  TD.CAR_LEN = CAR_LEN;
+  TD.CAR_GAP = CAR_GAP;
+  TD.bodyLen = function (t) { return t.cars * (CAR_LEN + CAR_GAP) - CAR_GAP; };
+
+  /* ============================================================ */
+  function Sim(level) {
+    this.lv = level;
+    this.g = level.g;
+    this.reset();
+  }
+  var P = Sim.prototype;
+
+  P.reset = function () {
+    var lv = this.lv;
+    this.clock = lv.clock0;
+    this.speedMul = 1;
+    this.paused = true;
+    this.t = 0;
+    this.trains = [];
+    this.pending = lv.trains.slice();
+    this.money = 0;
+    this.onTime = 0;
+    this.served = 0;
+    this.arrivals = 0;
+    this.lateCount = 0;
+    this.altCount = 0;
+    this.strikes = 0;
+    this.state = 'running';
+    this.autoAssist = false;
+    this.sel = null;
+    this.blink = 0;
+    this.locksE = Object.create(null);
+    this.locksN = Object.create(null);
+    this.occ = Object.create(null);
+    lv.stations.forEach(function (st) { this.occ[st.id] = Object.create(null); }, this);
+    this.uid = 0;
+
+    this.lanes = Object.create(null);
+    lv.inbounds.forEach(function (ib) {
+      this.lanes[ib.id] = {
+        ib: ib,
+        poly: U.makePoly([{ x: ib.sigX - ENTRY_LEN, y: ib.y }, { x: ib.sigX, y: ib.y }]),
+        list: [],
+        spawnS: (ib.x0 - ib.sigX) + ENTRY_LEN,
+        sigS: ENTRY_LEN
+      };
+    }, this);
+  };
+
+  /* ---------------------------- 查询 ---------------------------- */
+  P.station = function (id) { return this.lv.stMap[id]; };
+  P.currentMove = function (tr) { return tr.itin[tr.mi] || null; };
+  P.occupant = function (stId, platNo) {
+    var o = this.occ[stId];
+    return o ? (o[platNo] || null) : null;
+  };
+
+  /* ---------------------------- 生成 ---------------------------- */
+  P.spawnAt = function (lvTrain) {
+    var lane = this.lanes[lvTrain.from];
+    if (!lane) { console.error('未知入口', lvTrain.from); return null; }
+    var tr = {
+      uid: ++this.uid,
+      name: lvTrain.name,
+      cls: lvTrain.cls,
+      clsLabel: (CLASS_INFO[lvTrain.cls] || CLASS_INFO.Com).label,
+      color: (CLASS_INFO[lvTrain.cls] || CLASS_INFO.Com).color,
+      cars: lvTrain.cars,
+      speed: lvTrain.speed,
+      bodyLen: 0,
+      st: 'lane',
+      corridor: lane.poly,
+      s: lane.spawnS,
+      lane: lvTrain.from,
+      from: lvTrain.from,
+      node: this.lanes[lvTrain.from].ib.node,
+      mi: 0,
+      itin: null,
+      dwellT: 0,
+      dwellMax: 0,
+      waitT: 0,
+      dueNow: 0,
+      spawnT: this.t,
+      arrived: null,
+      activeRoute: null,
+      releaseAt: null,
+      alt: false,
+      flash: 0,
+      glow: 0,
+      warned60: false,
+      warned240: false,
+      plat: null,
+      station: null
+    };
+    tr.bodyLen = TD.bodyLen(tr);
+    tr.itin = this.buildItinerary(lvTrain);
+    lane.list.push(tr);
+    this.trains.push(tr);
+    this.emit('spawn', tr);
+    return tr;
+  };
+
+  P.buildItinerary = function (t) {
+    var lv = this.lv, moves = [], prev = this.lanes[t.from].ib.node;
+    for (var i = 0; i < t.stops.length; i++) {
+      var sp = t.stops[i];
+      if (i > 0) {
+        var st = lv.stMap[sp.st];
+        var entry = st.entrySig || prev;
+        moves.push({ kind: 'transit', from: prev, to: entry, node: entry, stopIdx: -1 });
+        prev = entry;
+      }
+      moves.push({
+        kind: 'stop', from: prev, to: sp.node, node: sp.node,
+        stopIdx: i, st: sp.st, plat: sp.plat, due: sp.due,
+        dwell: sp.dwell, thru: !!sp.thru
+      });
+      prev = sp.node;
+    }
+    var ex = lv.exitFor(prev);
+    if (ex) {
+      moves.push({ kind: 'transit', from: prev, to: ex.exit.node, node: ex.exit.node, exit: true, exId: ex.exit.id });
+    }
+    return moves;
+  };
+
+  /* ---------------------------- 进路 ---------------------------- */
+  P.conflict = function (seq, fromNode, train) {
+    var g = this.g, i;
+    for (i = 0; i < seq.length; i++) {
+      var own = this.locksE[seq[i].e];
+      if (own && own !== train) return own;
+    }
+    var nodes = g.seqNodes(seq, fromNode);
+    for (i = 0; i < nodes.length; i++) {
+      var o = this.locksN[nodes[i]];
+      if (o && o !== train) return o;
+    }
+    return null;
+  };
+
+  P.lockRoute = function (train, seq, fromNode, baseD) {
+    var g = this.g, cur = fromNode, dist = 0;
+    var edges = [], nodes = [{ id: fromNode, at: baseD }];
+    for (var i = 0; i < seq.length; i++) {
+      dist += g.edges[seq[i].e].len;
+      edges.push({ id: seq[i].e, at: baseD + dist });
+      cur = g.other(seq[i].e, cur);
+      nodes.push({ id: cur, at: baseD + dist });
+    }
+    for (var k = 0; k < edges.length; k++) this.locksE[edges[k].id] = train;
+    for (var m = 0; m < nodes.length; m++) this.locksN[nodes[m].id] = train;
+    train.activeRoute = {
+      seq: seq, from: fromNode, base: baseD, total: dist,
+      edges: edges, nodes: nodes, endS: baseD + dist
+    };
+    return train.activeRoute;
+  };
+
+  P.releaseLocks = function () {
+    var le = this.locksE, ln = this.locksN, k, n, i;
+    for (k in le) {
+      var tr = le[k], r = tr.activeRoute;
+      if (!r) { delete le[k]; continue; }
+      var found = false;
+      for (i = 0; i < r.edges.length; i++) {
+        if (r.edges[i].id === k) {
+          found = true;
+          if (tr.s - tr.bodyLen >= r.edges[i].at) delete le[k];
+          break;
+        }
+      }
+      if (!found) delete le[k];
+    }
+    for (n in ln) {
+      var t2 = ln[n], r2 = t2.activeRoute;
+      if (!r2) { delete ln[n]; continue; }
+      var ok = false;
+      for (i = 0; i < r2.nodes.length; i++) {
+        if (r2.nodes[i].id === n) {
+          ok = true;
+          if (t2.s - t2.bodyLen >= r2.nodes[i].at) delete ln[n];
+          break;
+        }
+      }
+      if (!ok) delete ln[n];
+    }
+  };
+
+  /* ---------------------------- 玩家操作 ---------------------------- */
+  P.routeTo = function (train, stId, platNo) {
+    if (this.state !== 'running') return { ok: false, msg: '调度已结束' };
+    if (!train) return { ok: false, msg: '未选中列车' };
+    if (train.st !== 'lane' && train.st !== 'hold') {
+      if (train.st === 'run') return { ok: false, msg: train.name + ' 已在运行' };
+      if (train.st === 'dwell') return { ok: false, msg: train.name + ' 正在停站' };
+      if (train.st === 'blocked') return { ok: false, msg: train.name + ' 等待出站' };
+      return { ok: false, msg: '该列车状态不允许' };
+    }
+    if (train.st === 'lane' && this.lanes[train.lane].list[0] !== train) {
+      return { ok: false, msg: '前方列车尚未放行' };
+    }
+    var mv = this.currentMove(train);
+    if (!mv || mv.kind !== 'stop') return { ok: false, msg: '该列车无需进路' };
+
+    var st = this.lv.stMap[stId];
+    if (!st) return { ok: false, msg: '未知车站' };
+    var wantThru = (platNo === 0 || platNo === 'T');
+    var destNode = wantThru ? st.bypassNode : (st.platsByNo[platNo] && st.platsByNo[platNo].node);
+    if (!destNode) return { ok: false, msg: '该站没有这个站台' };
+
+    if (mv.thru && !wantThru) return { ok: false, msg: train.name + ' 是直通列车，必须走通过线' };
+    if (!mv.thru && wantThru) return { ok: false, msg: train.name + ' 需要停站，不能走通过线' };
+
+    var planned = mv.thru ? wantThru : (mv.plat === platNo);
+
+    if (!wantThru) {
+      var who = this.occupant(stId, platNo);
+      if (who && who !== train) return { ok: false, msg: platNo + ' 站台被 ' + who.name + ' 占用' };
+    }
+
+    var fromNode = train.node;
+    var seq = this.g.path(fromNode, destNode);
+    if (!seq) return { ok: false, msg: '无法排通至 ' + (wantThru ? '通过线' : platNo + ' 站台') };
+
+    var blocker = this.conflict(seq, fromNode, train);
+    if (blocker) return { ok: false, msg: '进路与 ' + blocker.name + ' 冲突' };
+
+    this.commitRoute(train, seq, fromNode, mv, planned, destNode, wantThru ? 0 : platNo);
+    return {
+      ok: true, alt: !planned,
+      msg: planned ? (train.name + ' 进路已开放') : (train.name + ' 改停 ' + platNo + ' 站台')
+    };
+  };
+
+  P.commitRoute = function (train, seq, fromNode, mv, planned, destNode, actualPlat) {
+    var baseD;
+    if (train.st === 'lane') {
+      var lane = this.lanes[train.lane];
+      var i0 = lane.list.indexOf(train);
+      if (i0 >= 0) lane.list.splice(i0, 1);
+      baseD = lane.sigS;
+    } else {
+      baseD = train.corridor.len;
+    }
+
+    var pts = train.corridor.pts.slice();
+    var add = this.g.seqPoints(seq, fromNode);
+    for (var i = 1; i < add.length; i++) pts.push(add[i]);
+    if (mv.exit) {
+      var last = pts[pts.length - 1];
+      pts.push({ x: last.x + 460, y: last.y });
+    }
+    train.corridor = U.makePoly(pts);
+
+    this.lockRoute(train, seq, fromNode, baseD);
+    // 出站进路一直跑到走廊尽头（驶出画面）
+    if (mv.exit) train.activeRoute.endS = train.corridor.len;
+    // 记录"实际"到达节点（改站台时与图定不同）
+    mv._node = destNode;
+    mv._plat = actualPlat;
+    mv._thru = (actualPlat === 0 || actualPlat === 'T');
+    train.node = destNode;
+    train.st = 'run';
+    train.mvExit = !!mv.exit;
+    train.alt = !planned;
+    train.waitT = 0;
+    train.warned60 = false;
+    train.warned240 = false;
+    this.emit('route', { train: train, alt: !planned });
+    if (planned) TD.Sound.sigOpen(); else TD.Sound.click();
+  };
+
+  P.releaseAll = function (train) {
+    var le = this.locksE, ln = this.locksN, k;
+    for (k in le) if (le[k] === train) delete le[k];
+    for (k in ln) if (ln[k] === train) delete ln[k];
+    train.activeRoute = null;
+  };
+
+  P.tryAuto = function (train) {
+    var mv = this.currentMove(train);
+    if (!mv || mv.kind === 'stop') return false;
+    var fromNode = train.node;
+    var seq = this.g.path(fromNode, mv.to);
+    if (!seq) return false;
+    if (this.conflict(seq, fromNode, train)) return false;
+    this.commitRoute(train, seq, fromNode, mv, true, mv.to, null);
+    return true;
+  };
+
+  /* ---------------------------- 主循环 ---------------------------- */
+  P.update = function (dtReal) {
+    if (this.state !== 'running') { this.tickFx(dtReal); return; }
+    if (this.paused || this.speedMul <= 0) { this.tickFx(dtReal); return; }
+    var total = Math.min(dtReal, 0.25) * this.speedMul;
+    var guard = 0;
+    while (total > 1e-6 && guard++ < 400) {
+      var h = Math.min(0.045, total);
+      this.substep(h);
+      total -= h;
+      if (this.state !== 'running') break;
+    }
+    this.tickFx(dtReal);
+  };
+
+  P.tickFx = function (dt) {
+    this.blink += dt;
+    for (var i = 0; i < this.trains.length; i++) {
+      var t = this.trains[i];
+      if (t.flash > 0) t.flash = Math.max(0, t.flash - dt * 1.6);
+      if (t.glow > 0) t.glow = Math.max(0, t.glow - dt * 0.9);
+    }
+  };
+
+  P.substep = function (h) {
+    this.clock += h;
+    this.t += h;
+    this.spawnDue();
+    this.updateLanes(h);
+    this.updateTrains(h);
+    this.retryAuto(h);
+    this.releaseLocks();
+    this.checkEnd();
+  };
+
+  P.spawnDue = function () {
+    while (this.pending.length && this.pending[0].at <= this.t) {
+      this.spawnAt(this.pending.shift());
+    }
+  };
+
+  P.updateLanes = function (h) {
+    // 已放行、但车尾仍在入口线上的列车会限制后车推进
+    var limitX = Object.create(null);
+    for (var i = 0; i < this.trains.length; i++) {
+      var t0 = this.trains[i];
+      if (!t0.lane || t0.st === 'lane' || t0.st === 'done') continue;
+      var lane0 = this.lanes[t0.lane];
+      if (!lane0) continue;
+      var rearS = t0.s - t0.bodyLen;
+      if (rearS < lane0.sigS) {
+        var rx = U.polyAt(t0.corridor, Math.max(0, rearS)).x;
+        if (limitX[t0.lane] === undefined || rx < limitX[t0.lane]) limitX[t0.lane] = rx;
+      }
+    }
+
+    for (var id in this.lanes) {
+      var lane = this.lanes[id], list = lane.list;
+      var frontS = lane.sigS;
+      if (limitX[id] !== undefined) {
+        frontS = Math.min(frontS, lane.sigS + (limitX[id] - lane.ib.sigX) - 18);
+      }
+      for (var k = 0; k < list.length; k++) {
+        var t = list[k];
+        if (t.st !== 'lane') continue;
+        var targetS = frontS - k * lane.ib.slotGap;
+        if (t.s < targetS) {
+          var gap = targetS - t.s;
+          var v = t.speed * Math.min(1, 0.30 + gap / 44);
+          t.s = Math.min(targetS, t.s + v * h);
+          if (t.waitT > 0) t.waitT = Math.max(0, t.waitT - h);
+        } else {
+          t.waitT += h;
+          this.checkLate(t);
+        }
+      }
+    }
+  };
+
+  P.updateTrains = function (h) {
+    for (var i = 0; i < this.trains.length; i++) {
+      var t = this.trains[i];
+      // 站台释放
+      if (t.releaseAt && t.s - t.bodyLen >= t.releaseAt.d) {
+        if (this.occ[t.releaseAt.st]) delete this.occ[t.releaseAt.st][t.releaseAt.plat];
+        t.releaseAt = null;
+      }
+      if (t.st === 'run') {
+        var r = t.activeRoute;
+        var end = r ? r.endS : t.corridor.len;
+        var ns = t.s + t.speed * h;
+        if (ns >= end) { t.s = end; this.completeMove(t); }
+        else t.s = ns;
+      } else if (t.st === 'dwell') {
+        t.dwellT += h;
+        if (t.dwellT >= t.dwellMax) this.finishDwell(t);
+      } else if (t.st === 'hold') {
+        t.waitT += h;
+        this.checkLate(t);
+      } else if (t.st === 'blocked') {
+        t.waitT += h;
+        this.checkLate(t);
+      }
+    }
+  };
+
+  /** 列车离场 */
+  P.finish = function (t) {
+    if (t.st === 'done') return;
+    t.st = 'done';
+    t.doneT = this.t;
+    this.served++;
+    this.releaseAll(t);
+    var lane0 = t.lane && this.lanes[t.lane];
+    if (lane0) {
+      var i0 = lane0.list.indexOf(t);
+      if (i0 >= 0) lane0.list.splice(i0, 1);
+    }
+    if (t.releaseAt) {
+      if (this.occ[t.releaseAt.st]) delete this.occ[t.releaseAt.st][t.releaseAt.plat];
+      t.releaseAt = null;
+    }
+    this.emit('exit', t);
+  };
+
+  P.completeMove = function (t) {
+    var mv = this.currentMove(t);
+    if (!mv) { this.finish(t); return; }
+
+    if (mv.exit) { this.finish(t); return; }
+
+    if (mv.kind === 'stop') {
+      var actPlat = (mv._plat !== undefined && mv._plat !== null) ? mv._plat : mv.plat;
+      var actThru = (mv._thru !== undefined) ? mv._thru : mv.thru;
+      t.station = mv.st;
+      t.plat = actPlat;
+      t.st = 'dwell';
+      t.dwellT = 0;
+      t.dwellMax = actThru ? 0.06 : mv.dwell;
+      if (!actThru) {
+        t.releaseAt = { st: mv.st, plat: actPlat, d: t.activeRoute ? t.activeRoute.endS : t.s };
+        this.occ[mv.st][actPlat] = t;
+      }
+      this.scoreArrival(t, mv);
+      if (!actThru) TD.Sound.arrive();
+      this.emit('arrive', t);
+      return;
+    }
+
+    // transit 完成 → 在信号处等待
+    t.mi++;
+    if (t.mi >= t.itin.length) { this.finish(t); return; }
+    var nx = this.currentMove(t);
+    if (nx.kind === 'transit') {
+      if (this.tryAuto(t)) { TD.Sound.depart(); this.emit('depart', t); }
+      else { t.st = 'blocked'; t.waitT = 0; this.emit('blocked', t); }
+    } else {
+      t.st = 'hold';
+      t.waitT = 0;
+      t.warned60 = false;
+      t.warned240 = false;
+    }
+  };
+
+  P.finishDwell = function (t) {
+    t.mi++;
+    t.alt = false;
+    if (t.mi >= t.itin.length) { this.finish(t); return; }
+    var nx = this.currentMove(t);
+    if (nx.kind === 'stop') { t.st = 'hold'; t.waitT = 0; return; }
+    if (this.tryAuto(t)) {
+      TD.Sound.depart();
+      this.emit('depart', t);
+    } else {
+      t.st = 'blocked';
+      t.waitT = 0;
+      this.emit('blocked', t);
+    }
+  };
+
+  P.retryAuto = function (h) {
+    for (var i = 0; i < this.trains.length; i++) {
+      var t = this.trains[i];
+      if (t.st !== 'blocked') continue;
+      if (this.tryAuto(t)) {
+        TD.Sound.depart();
+        this.emit('depart', t);
+      }
+    }
+    if (this.autoAssist) this.autoRouteWaiters();
+  };
+
+  P.autoRouteWaiters = function () {
+    for (var i = 0; i < this.trains.length; i++) {
+      var t = this.trains[i];
+      if (t.st !== 'lane' && t.st !== 'hold') continue;
+      if (t.st === 'lane' && this.lanes[t.lane].list[0] !== t) continue;
+      var mv = this.currentMove(t);
+      if (!mv || mv.kind !== 'stop') continue;
+      var opts = [];
+      if (mv.thru) opts.push(0);
+      else {
+        opts.push(mv.plat);
+        var reach = (this.lv.reach[t.lane] || {})[mv.st] || [];
+        for (var r = 0; r < reach.length; r++) if (reach[r] !== mv.plat && reach[r] !== 0) opts.push(reach[r]);
+      }
+      for (var j = 0; j < opts.length; j++) {
+        if (this.routeTo(t, mv.st, opts[j]).ok) break;
+      }
+    }
+  };
+
+  P.checkLate = function (t) {
+    var mv = this.currentMove(t);
+    if (!mv || mv.kind !== 'stop') return;
+    var late = this.clock - mv.due;
+    if (t.waitT > 300 && !t.abandoned) {
+      t.abandoned = true;
+      this.emit('abandon', t);
+      this.addStrike(t, '列车滞留超时');
+      this.finish(t);
+      return;
+    }
+    if (late > 240 && !t.warned240) {
+      t.warned240 = true; this.emit('severe', t);
+    } else if (late > 60 && !t.warned60) {
+      t.warned60 = true; this.emit('late', t);
+    }
+  };
+
+  /* ---------------------------- 计分 ---------------------------- */
+  P.scoreArrival = function (t, mv) {
+    this.arrivals++;
+    var info = CLASS_INFO[t.cls] || CLASS_INFO.Com;
+    var base = info.base;
+    var late = this.clock - mv.due;
+    var res = { late: late, money: 0, tag: '', kind: '' };
+
+    if (mv.thru) {
+      if (late <= 30) { res.money = Math.round(base * 0.85); res.tag = '正点通过'; res.kind = 'ok'; this.onTime++; }
+      else if (late <= 150) { res.money = Math.round(base * 0.3); res.tag = '通过晚点'; res.kind = 'late'; this.lateCount++; }
+      else { res.money = -Math.round(base * 0.5); res.tag = '通过严重晚点'; res.kind = 'severe'; this.addStrike(t, '通过列车晚点'); }
+    } else if (t.alt) {
+      res.money = Math.round(base * 0.8) - 25;
+      res.tag = '站台变更';
+      res.kind = 'alt';
+      this.altCount++;
+      this.emit('alt', t);
+    } else {
+      if (late <= 12) { res.money = Math.round(base * 1.35); res.tag = '正点到达'; res.kind = 'ok'; this.onTime++; t.flash = 1; }
+      else if (late <= 40) { res.money = base; res.tag = '准点到达'; res.kind = 'ok'; this.onTime++; t.flash = 0.8; }
+      else if (late <= 150) { res.money = Math.round(base * 0.4); res.tag = '晚点 ' + U.fmtDurCN(late); res.kind = 'late'; this.lateCount++; }
+      else { res.money = -Math.round(base * 0.7); res.tag = '严重晚点 ' + U.fmtDurCN(late); res.kind = 'severe'; this.addStrike(t, '严重晚点'); }
+    }
+
+    if (this.autoAssist && res.money > 0) res.money = Math.round(res.money * 0.6);
+    this.money += res.money;
+    t.arrived = res;
+    t.glow = 1;
+    if (res.kind === 'severe') TD.Sound.bad();
+    else if (res.kind === 'late' || res.kind === 'alt') TD.Sound.late();
+    this.emit('score', { train: t, res: res });
+  };
+
+  P.addStrike = function (t, why) {
+    this.strikes++;
+    this.emit('strike', { train: t, why: why });
+    if (this.strikes >= this.lv.maxStrikes) {
+      this.state = 'lost';
+      this.emit('lose', null);
+    }
+  };
+
+  P.checkEnd = function () {
+    if (this.state !== 'running') return;
+    if (this.strikes >= this.lv.maxStrikes) { this.state = 'lost'; this.emit('lose', null); return; }
+    if (this.pending.length) return;
+    for (var i = 0; i < this.trains.length; i++) {
+      if (this.trains[i].st !== 'done') return;
+    }
+    this.state = 'won';
+    this.emit('win', null);
+  };
+
+  /* ---------------------------- 工具 ---------------------------- */
+  P.emit = function (type, data) {
+    if (!this._ev) this._ev = [];
+    this._ev.push({ type: type, data: data });
+    if (this._ev.length > 300) this._ev.shift();
+  };
+  P.drainEvents = function () { var e = this._ev || []; this._ev = []; return e; };
+
+  P.targetOf = function (t) {
+    var mv = this.currentMove(t);
+    if (!mv || mv.kind !== 'stop') return null;
+    return { st: mv.st, plat: mv.plat, due: mv.due, thru: mv.thru };
+  };
+
+  P.posOf = function (t) { return U.polyAt(t.corridor, t.s); };
+
+  P.carPos = function (t) {
+    var out = [], step = CAR_LEN + CAR_GAP;
+    for (var i = 0; i < t.cars; i++) {
+      var d = t.s - i * step - CAR_LEN / 2;
+      out.push(U.polyAt(t.corridor, Math.max(0, d)));
+    }
+    return out;
+  };
+
+  P.preview = function (train, stId, platNo) {
+    if (!train) return null;
+    var mv = this.currentMove(train);
+    if (!mv || mv.kind !== 'stop') return null;
+    var st = this.lv.stMap[stId];
+    if (!st) return null;
+    var wantThru = (platNo === 0 || platNo === 'T');
+    var destNode = wantThru ? st.bypassNode : (st.platsByNo[platNo] && st.platsByNo[platNo].node);
+    if (!destNode) return null;
+    var fromNode = train.node;
+    var seq = this.g.path(fromNode, destNode);
+    if (!seq) return { ok: false, pts: null, reason: '无进路' };
+    return {
+      ok: true, pts: this.g.seqPoints(seq, fromNode), len: this.g.seqLen(seq),
+      blocker: this.conflict(seq, fromNode, train)
+    };
+  };
+
+  P.stars = function () {
+    var m = this.money, tg = this.lv.targets || [0, 0, 0], s = 0;
+    if (m >= tg[0]) s = 1;
+    if (m >= tg[1]) s = 2;
+    if (m >= tg[2]) s = 3;
+    if (this.state === 'lost') s = Math.min(s, 1);
+    return s;
+  };
+
+  TD.Sim = Sim;
+
+})(window);
