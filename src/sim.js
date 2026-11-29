@@ -855,6 +855,19 @@
   };
 
   P.retryAuto = function (h) {
+    /* 直通列车：走正线通过，不需要玩家排进路，条件一就绪就放走 */
+    for (var k = 0; k < this.trains.length; k++) {
+      var th = this.trains[k];
+      if (th.st !== 'lane' && th.st !== 'hold') continue;
+      if (th.st === 'lane' && this.lanes[th.lane].list[0] !== th) continue;
+      var mvT = this.currentMove(th);
+      if (!mvT || mvT.kind !== 'stop' || !mvT.thru) continue;
+      if (th.pre) continue;                 // 已经预排了就交给 applyPreRoutes
+      if (this.routeTo(th, mvT.st, 0).ok) {
+        this.thruCount = (this.thruCount || 0) + 1;
+        this.emit('thru', th);
+      }
+    }
     for (var i = 0; i < this.trains.length; i++) {
       var t = this.trains[i];
       if (t.st !== 'blocked') continue;

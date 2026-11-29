@@ -228,7 +228,8 @@
         stops.push({
           st: sp.st, plat: isThru ? 'T' : sp.plat, node: node, thru: isThru,
           due: lv.clock0 + it.at + arrive + lv.slack + (sp.pad || 0),
-          dwell: sp.dwell !== undefined ? sp.dwell : (lv.dwell[it.cls] || 26)
+          // 直通（通过线）不停站：停站时间 0
+          dwell: isThru ? 0 : (sp.dwell !== undefined ? sp.dwell : (lv.dwell[it.cls] || 26))
         });
         curNode = node;
       });
