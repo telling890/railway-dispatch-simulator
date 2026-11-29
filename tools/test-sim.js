@@ -12,6 +12,7 @@ const TD = global.TD;
 
 function playLevel(idx, opts = {}) {
   const lv = TD.buildLevel(idx);
+  if (lv.build) return null;
   const sim = new TD.Sim(lv);
   sim.paused = false;
   sim.speedMul = 1;

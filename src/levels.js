@@ -13,31 +13,68 @@
      ------------------------------------------------------------ */
   function fan(g, o) {
     var slope = o.slope === undefined ? 1 : o.slope;
+    var gap = 34;
+
+    /* 1) 每条支线先按设计坡度算出开关位置（swX） */
     var items = o.targets.map(function (t) {
       var dy = Math.abs(t.ty - o.y);
       return { t: t, dy: dy, swX: t.landX - o.dir * dy * slope };
     });
     items.sort(function (a, b) { return o.dir > 0 ? a.swX - b.swX : b.swX - a.swX; });
 
-    var cur = o.startNode;
-    var curX = g.nodes[o.startNode].x;
-    var gap = 34;
-    for (var i = 0; i < items.length; i++) {
+    /* 2) 干线上按最小间距依次排开 */
+    var startX = g.nodes[o.startNode].x;
+    var curX = startX;
+    var i;
+    for (i = 0; i < items.length; i++) {
       var it = items[i];
-      // 干线开关至少间隔 gap（上下对称支线会同 x 相撞）
       if (o.dir > 0 && it.swX < curX + gap) it.swX = curX + gap;
       if (o.dir < 0 && it.swX > curX - gap) it.swX = curX - gap;
-      if (o.dir > 0 && it.swX < curX + 6) {
-        console.warn('[fan:顺序]', o.p, i, 'swX=' + it.swX.toFixed(0), 'cur=' + curX.toFixed(0));
+      curX = it.swX;
+    }
+
+    /* 3) 若排到最后越过了落脚点，就把整串开关整体往回平移，
+          这样每条斜线都保持设计坡度，既不会退化成竖直支线，
+          也不会横穿站台。 */
+    // 斜线的最小横向跨度：dx >= 0.33*dy（约 72°），低于这个就会像竖直支线
+    function needOf(itt) { return Math.max(20, itt.dy * 0.33); }
+    var deficit = 0;
+    for (i = 0; i < items.length; i++) {
+      var a = items[i];
+      var d = o.dir > 0
+        ? (a.swX + needOf(a)) - a.t.landX
+        : a.t.landX - (a.swX - needOf(a));
+      if (d > deficit) deficit = d;
+    }
+    if (deficit > 0) {
+      var lo = Infinity, hi = -Infinity;
+      for (i = 0; i < items.length; i++) {
+        lo = Math.min(lo, items[i].swX);
+        hi = Math.max(hi, items[i].swX);
       }
-      if (o.dir < 0 && it.swX > curX - 6) {
-        console.warn('[fan:顺序]', o.p, i, 'swX=' + it.swX.toFixed(0), 'cur=' + curX.toFixed(0));
+      // 起点往左/右还有多少可用空间
+      var room = o.dir > 0 ? Math.max(0, lo - startX - 30) : Math.max(0, startX - hi - 30);
+      var shift = Math.min(deficit, room);
+      if (shift > 0) {
+        for (i = 0; i < items.length; i++) items[i].swX += (o.dir > 0 ? -shift : shift);
       }
+      if (shift < deficit) {
+        console.warn('[fan:空间不足]', o.p, 'deficit=' + deficit.toFixed(0) + ' shift=' + shift.toFixed(0));
+      }
+    }
+
+    /* 4) 建节点与区段 */
+    var cur = o.startNode;
+    for (i = 0; i < items.length; i++) {
+      var q = items[i];
       var swId = o.p + '_s' + i;
-      g.addNode(swId, it.swX, o.y, 'sw');
+      g.addNode(swId, q.swX, o.y, 'sw');
       g.addEdge(o.p + '_k' + i, cur, swId);
-      g.addEdge(o.p + '_d' + i, swId, it.t.node, [[it.t.landX, it.t.ty]]);
-      cur = swId; curX = it.swX;
+      g.addEdge(o.p + '_d' + i, swId, q.t.node, [[q.t.landX, q.t.ty]]);
+      if (Math.abs(q.t.landX - q.swX) < 10) {
+        console.warn('[fan:太陡]', o.p, i, 'sw=' + q.swX.toFixed(0) + ' land=' + q.t.landX.toFixed(0));
+      }
+      cur = swId;
     }
     if (o.straightNode) g.addEdge(o.p + '_st', cur, o.straightNode);
     return cur;
@@ -110,9 +147,18 @@
       if (th.dir > 0 && !entrySigs[th.st]) entrySigs[th.st] = th.startNode;
       var list = th.targets.map(function (no, i) {
         var landX = th.baseLandX + i * (th.step || 0);
-        if (no === 0) return { no: 0, node: st.bypassNode, ty: st.bypassY, landX: landX };
+        if (no === 0) {
+          // 通过线：落脚点就是节点本身，避免多余的横向小折线
+          var bx = g.nodes[st.bypassNode].x;
+          return { no: 0, node: st.bypassNode, ty: st.bypassY, landX: bx, landMin: bx, landMax: bx };
+        }
         var pl = st.platsByNo[no];
-        return { no: no, node: pl.node, ty: pl.y, landX: landX };
+        var half = st.rectW / 2 - 12;
+        var lo = st.platX - half, hi = st.platX + half;
+        return {
+          no: no, node: pl.node, ty: pl.y,
+          landX: U.clamp(landX, lo, hi), landMin: lo, landMax: hi
+        };
       });
       var straightNode = null;
       if (th.straight !== undefined && th.straight !== null) {

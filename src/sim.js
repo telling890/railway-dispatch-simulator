@@ -172,7 +172,7 @@
     return null;
   };
 
-  P.lockRoute = function (train, seq, fromNode, baseD) {
+  P.lockRoute = function (train, seq, fromNode, baseD, extraEnd) {
     var g = this.g, cur = fromNode, dist = 0;
     var edges = [], nodes = [{ id: fromNode, at: baseD }];
     for (var i = 0; i < seq.length; i++) {
@@ -185,7 +185,7 @@
     for (var m = 0; m < nodes.length; m++) this.locksN[nodes[m].id] = train;
     train.activeRoute = {
       seq: seq, from: fromNode, base: baseD, total: dist,
-      edges: edges, nodes: nodes, endS: baseD + dist
+      edges: edges, nodes: nodes, endS: baseD + dist + (extraEnd || 0)
     };
     return train.activeRoute;
   };
@@ -286,7 +286,9 @@
     }
     train.corridor = U.makePoly(pts);
 
-    this.lockRoute(train, seq, fromNode, baseD);
+    // 停车时让整列车落在站台正中（否则车尾会甩到咽喉斜线上）
+    var stopPad = (mv.kind === 'stop') ? TD.bodyLen(train) / 2 : 0;
+    this.lockRoute(train, seq, fromNode, baseD, stopPad);
     // 出站进路一直跑到走廊尽头（驶出画面）
     if (mv.exit) train.activeRoute.endS = train.corridor.len;
     // 记录"实际"到达节点（改站台时与图定不同）
@@ -837,10 +839,21 @@
   P.posOf = function (t) { return U.polyAt(t.corridor, t.s); };
 
   P.carPos = function (t) {
-    var out = [], step = CAR_LEN + CAR_GAP;
+    var out = [], step = CAR_LEN + CAR_GAP, half = CAR_LEN / 2, poly = t.corridor;
     for (var i = 0; i < t.cars; i++) {
-      var d = t.s - i * step - CAR_LEN / 2;
-      out.push(U.polyAt(t.corridor, Math.max(0, d)));
+      var dc = t.s - i * step - half;
+      if (dc < 0) {                       // 还没完全进场
+        var p0 = U.polyAt(poly, 0);
+        out.push({ x: p0.x, y: p0.y, ang: p0.ang, hidden: true });
+        continue;
+      }
+      var rear = U.polyAt(poly, Math.max(0, dc - half));
+      var front = U.polyAt(poly, Math.max(0, dc + half));
+      var mid = U.polyAt(poly, dc);
+      // 用首尾连线定方向：拐角处车厢是"斜着过弯"，而不是横着支出来
+      var ang = Math.atan2(front.y - rear.y, front.x - rear.x);
+      if (Math.abs(front.x - rear.x) < 0.01 && Math.abs(front.y - rear.y) < 0.01) ang = mid.ang;
+      out.push({ x: mid.x, y: mid.y, ang: ang });
     }
     return out;
   };

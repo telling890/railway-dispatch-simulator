@@ -18,6 +18,19 @@ for (let i = 0; i < TD.LEVELS.length; i++) {
   console.log(`\n=== L${lv.idx} ${lv.name} (${lv.id}) ===`);
   console.log(`节点 ${Object.keys(lv.g.nodes).length}  区段 ${Object.keys(lv.g.edges).length}  列车 ${lv.trains.length}`);
 
+  // 0) 几何守卫：不能有近乎竖直的连接（会让车厢"立起来"、看起来像断线）
+  const steep = [];
+  for (const id in lv.g.edges) {
+    const pts = lv.g.edges[id].poly.pts;
+    for (let k = 1; k < pts.length; k++) {
+      const dx = Math.abs(pts[k].x - pts[k - 1].x), dy = Math.abs(pts[k].y - pts[k - 1].y);
+      if (dy > 18 && dx < dy * 0.30) steep.push(`${id}(${Math.round(dx)}x${Math.round(dy)})`);
+    }
+  }
+  if (steep.length) {
+    fail(`L${lv.id} 有 ${steep.length} 处近乎竖直的连接: ${steep.slice(0, 3).join(', ')}`);
+  }
+
   // 1) 每列车每一段都能寻路
   lv.trains.forEach(t => {
     let cur = lv.inbounds.find(b => b.id === t.from).node;
