@@ -15,12 +15,12 @@
     return makeLevel({
       id: 'tut', idx: 0, chapter: '第一章 · 起步',
       name: '调度入门', en: 'TUTORIAL',
-      clock0: 9 * 3600, slack: 34, targets: [500, 750, 950],
+      clock0: 9 * 3600, slack: 26, targets: [500, 750, 950],
       desc: '一座小站、三趟列车。跟着底部的引导卡片点几下，你就学会怎么调度了。',
       hint: '跟着底部引导卡片操作即可。',
 
       bounds: { x0: 150, y0: 170, x1: 985, y1: 530 },
-      inbounds: [{ id: 'w', node: 'I0', sigX: 230, y: 350, x0: -560, label: '西端方向', slotGap: 126 }],
+      inbounds: [{ id: 'w', node: 'I0', sigX: 230, y: 350, x0: -140, label: '西端方向', slotGap: 126 }],
       exits: [{ id: 'e', node: 'X0', x: 880, y: 350, x1: 975, label: '东行' }],
 
       stations: [{
@@ -32,12 +32,12 @@
         { p: 'W', st: 'demo', trunkY: 350, startNode: 'I0', dir: 1, slope: 0.6, baseLandX: 400, step: 12, targets: [1, 3], straight: 2 },
         { p: 'E', st: 'demo', trunkY: 350, startNode: 'X0', dir: -1, slope: 0.6, baseLandX: 720, step: -12, targets: [3, 1], straight: 2 }
       ],
-      dwell: { Com: 32, Reg: 26, IC: 22 },
+      dwell: { Com: 17, Reg: 14, IC: 12 },
 
       plan: [
-        { at: 6, cls: 'Com', from: 'w', id: 'Com1001', stops: [{ st: 'demo', plat: 2 }] },
-        { at: 44, cls: 'Com', from: 'w', id: 'Com1002', stops: [{ st: 'demo', plat: 2 }] },
-        { at: 96, cls: 'Reg', from: 'w', id: 'Reg2801', stops: [{ st: 'demo', plat: 1 }] }
+        { at: 0, cls: 'Com', from: 'w', id: 'Com1001', stops: [{ st: 'demo', plat: 2 }] },
+        { at: 13, cls: 'Com', from: 'w', id: 'Com1002', stops: [{ st: 'demo', plat: 2 }] },
+        { at: 34, cls: 'Reg', from: 'w', id: 'Reg2801', stops: [{ st: 'demo', plat: 1 }] }
       ]
     });
   }

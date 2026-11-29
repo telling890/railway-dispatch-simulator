@@ -41,6 +41,9 @@
       </div>
     </div>
     <div class="tb-right">
+      <button class="iconbtn" id="btnAuto" title="自动进路 (A)">
+        <svg viewBox="0 0 24 24"><path d="M6 8h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Zm3 3.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4Zm6 0a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4ZM11 3h2v3.2h-2V3Z"/></svg>
+      </button>
       <button class="iconbtn" id="btnList" title="列车列表 (L)">
         <svg viewBox="0 0 24 24"><path d="M3 5h18v2.3H3zM3 10.8h18v2.3H3zM3 16.6h18V19H3z"/></svg>
       </button>
@@ -64,8 +67,23 @@
     </div>
     <div class="tp-body" id="tpBody"></div>
     <div class="tp-foot">
-      <label class="chk"><input type="checkbox" id="chkAuto" /><span>进路助理</span></label>
-      <span class="hint">开启后自动放行，评分 ×0.6</span>
+      <div class="ap-tip">想让它自己跑？点顶栏的 <b>自动进路</b> 买规则。</div>
+    </div>
+  </aside>
+
+  <!-- ======================= 自动进路面板 ======================= -->
+  <aside id="autopanel" class="hud hidden">
+    <div class="tp-head">
+      <span>自动进路</span>
+      <span class="tp-sub" id="apCount">0 条</span>
+    </div>
+    <div class="ap-list" id="apList"></div>
+    <div class="ap-foot">
+      <div class="ap-sec">买一条「自动进站」</div>
+      <div class="ap-grid" id="apGrid"></div>
+      <div class="ap-sec">或买「被占时自动改停」</div>
+      <div class="ap-grid" id="apAlt"></div>
+      <div class="ap-note">规则永久生效，直到你删掉；每买一条都要花钱，钱从运营收益里出。</div>
     </div>
   </aside>
 
@@ -145,6 +163,10 @@
       <h2>操作说明</h2>
       <p class="help-lead">第一次玩？先点「开始调度」→ 选关页第一张卡「调度入门」，有 9 步分步引导带你走一遍。</p>
       <div class="helpgrid">
+        <div class="helpcard">
+          <h3>0 · 让它自己跑</h3>
+          <p>顶栏机器人按钮 = <b>自动进路</b>。花运营收益买下某个站台，去那边的列车就会自动排进进路，你只需要处理冲突。规则很贵，别买满。</p>
+        </div>
         <div class="helpcard">
           <h3>1 · 选择列车</h3>
           <p>点击地图上的列车，或右侧「列车动态」列表中的一行。选中后，它会要求的目标站台会闪烁。</p>

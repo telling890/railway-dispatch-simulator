@@ -34,11 +34,19 @@
       onMenu: function () { pauseGame(); },
       onSelect: function (t) { selectTrain(t); },
       onHoverTrain: function (t) { App.rowHover = t; },
-      onAuto: function (on) {
-        if (App.sim) {
-          App.sim.autoAssist = on;
-          TD.UI.toast(on ? '进路助理已开启（评分 ×0.6）' : '进路助理已关闭', 'warn');
-        }
+      onAuto: function () {},
+      onRuleBuy: function (stId, platNo, kind) { buyRule(stId, platNo, kind); },
+      onRuleToggle: function (id) {
+        if (!App.sim) return;
+        var r = App.sim.toggleRule(id);
+        if (r) TD.Sound.click();
+        TD.UI.renderAuto(App.sim);
+      },
+      onRuleRemove: function (id) {
+        if (!App.sim) return;
+        App.sim.removeRule(id);
+        TD.Sound.click();
+        TD.UI.renderAuto(App.sim);
       },
       onPick: function (i) { loadLevel(i); }
     });
@@ -125,6 +133,7 @@
       loadLevel(n);
     });
     on('btnList', function () { TD.UI.togglePanel(); });
+    on('btnAuto', function () { if (TD.App.sim) TD.UI.toggleAuto(); });
   }
 
   function on(id, fn) { var e = $(id); if (e) e.addEventListener('click', fn); }
@@ -134,6 +143,8 @@
      ============================================================ */
   function loadLevel(i) {
     if (TD.Tutorial) TD.Tutorial.cancel();
+    var ap = $('autopanel'); if (ap) ap.classList.add('hidden');
+    var ba = $('btnAuto'); if (ba) ba.classList.remove('on');
     App.levelIdx = i;
     App.lv = getLevel(i);
     App.sim = new TD.Sim(App.lv);
@@ -252,6 +263,31 @@
       }
     }
     TD.UI.update(App.sim, U.now(), true);
+  }
+
+  /** 购买自动进路规则 */
+  function buyRule(stId, platNo, kind) {
+    var sim = App.sim;
+    if (!sim) return;
+    var cost = (TD.RULE_COST || { route: 450, alt: 700 })[kind] || 450;
+    if (sim.findRule(stId, platNo, kind)) {
+      TD.UI.toast('这条规则已经买过了', 'warn');
+      return;
+    }
+    if (sim.money < cost) {
+      TD.Sound.sigDeny();
+      TD.UI.toast('收益不够：需要 ¥' + cost + '，当前 ¥' + U.fmtNum(sim.money), 'bad');
+      return;
+    }
+    sim.money -= cost;
+    sim.spent += cost;
+    sim.addRule(stId, platNo, kind);
+    TD.Sound.sell();
+    var st = sim.lv.stMap[stId];
+    var nm = (st ? st.name : stId) + (platNo === 0 ? ' 通过线' : platNo > 0 ? ' ' + platNo + ' 台' : '');
+    TD.UI.toast('已购买自动进路：' + nm + (kind === 'alt' ? '（被占自动改停）' : '') + '　¥-' + cost, 'gold');
+    TD.UI.renderAuto(sim);
+    TD.UI.update(sim, U.now(), true);
   }
 
   function tryRoute(train, stId, platNo) {
@@ -480,6 +516,7 @@
       if (k === 'h' || k === 'H') { TD.UI.showScreen(TD.UI.screen === 'screen-help' ? null : 'screen-help'); App.helpBack = null; return; }
       if (k === 'm' || k === 'M') { TD.Sound.enabled = !TD.Sound.enabled; TD.UI.setSound(TD.Sound.enabled); return; }
       if (k === 'l' || k === 'L') { TD.UI.togglePanel(); return; }
+      if (k === 'a' || k === 'A') { if (App.sim) TD.UI.toggleAuto(); return; }
       if (k === 'f' || k === 'F') { App.renderer.fit(); return; }
       if (k === ',' || k === '<') { var sp = [1, 3, 10, 25]; var i0 = sp.indexOf(App.speed); setSpeed(sp[Math.max(0, i0 - 1)]); return; }
       if (k === '.' || k === '>') { var sp2 = [1, 3, 10, 25]; var i1 = sp2.indexOf(App.speed); setSpeed(sp2[Math.min(sp2.length - 1, i1 + 1)]); return; }
@@ -638,7 +675,22 @@
   /* ============================================================
      主循环
      ============================================================ */
+  var loopErrors = 0;
   function loop(now) {
+    try {
+      frame(now);
+    } catch (e) {
+      // 一帧出错不应该让整个游戏停死
+      loopErrors++;
+      if (loopErrors <= 3) {
+        console.error('[loop] 帧异常:', e);
+        try { TD.UI.toast('运行异常，已跳过该帧：' + e.message, 'bad'); } catch (_) {}
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function frame(now) {
     var dt = Math.min(0.06, (now - App.last) / 1000);
     App.last = now;
     if (dt < 0) dt = 0;
@@ -652,14 +704,13 @@
     }
     if (App.renderer) {
       App.renderer.spot = (TD.Tutorial && TD.Tutorial.active) ? TD.Tutorial.spot : null;
+      App.renderer.hint = (TD.Tutorial && TD.Tutorial.active) ? null : buildHint();
     }
 
     updatePreview();
 
     if (App.renderer) App.renderer.draw(App.sim || App.menuSim, dt);
     if (App.sim) TD.UI.update(App.sim, now);
-
-    requestAnimationFrame(loop);
   }
 
   function updatePreview() {
@@ -681,6 +732,34 @@
       }
     }
     r.preview = null;
+  }
+
+  /** 长时间没人理会的待进路列车 → 给出指向提示 */
+  function buildHint() {
+    var sim = App.sim;
+    if (!sim || App.screen !== 'playing') return null;
+    var best = null;
+    for (var i = 0; i < sim.trains.length; i++) {
+      var t = sim.trains[i];
+      if (t.st !== 'lane' && t.st !== 'hold') continue;
+      if (t.st === 'lane' && sim.lanes[t.lane].list[0] !== t) continue;
+      if (t.waitT < 3.2) continue;
+      var mv = sim.currentMove(t);
+      if (!mv || mv.kind !== 'stop') continue;
+      // 已有自动进路接管的话就不用提示
+      if (sim.findRule(mv.st, mv.thru ? 0 : mv.plat, 'route') || sim.findRule(mv.st, -1, 'alt')) continue;
+      if (!best || t.waitT > best.waitT) best = t;
+    }
+    if (!best) return null;
+    var mv2 = sim.currentMove(best);
+    var st = sim.lv.stMap[mv2.st];
+    var no = mv2.thru ? 0 : mv2.plat;
+    if (no === 0 || !st || !st.platsByNo[no]) return null;
+    var pl = st.platsByNo[no];
+    return {
+      x: pl.x, y: pl.y, rx: st.rectW / 2 + 26, ry: 40,
+      label: '点这里放行 ' + best.name, hint: true
+    };
   }
 
   function firstWaiterFor(sim, stId, platNo) {

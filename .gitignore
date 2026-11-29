@@ -1,4 +1,6 @@
 # 开发临时目录
+.e2e-*/
+shots/e2e-*.png
 .e2e-profile/
 _tmp/
 _tmp*

@@ -141,7 +141,8 @@
     ctx.restore();
 
     this.drawLabels(ctx, sim);
-    this.drawSpot(ctx);
+    this.drawSpot(ctx, this.spot, true);
+    this.drawSpot(ctx, this.hint, false);
     this.drawVignette(ctx);
   };
 
@@ -488,6 +489,19 @@
       }
     }
 
+    // 自动进路标识（已购买的规则）
+    if (sim.rules && sim.rules.length) {
+      for (var ss = 0; ss < this.lv.stations.length; ss++) {
+        var stx = this.lv.stations[ss];
+        var ruled = sim.ruledPlatforms(stx.id);
+        for (var pk in ruled) {
+          var pn = Number(pk);
+          var pl2 = stx.platsByNo[pn];
+          if (pl2) this.autoBadge(ctx, pl2.x0 + 15 * lw, pl2.y, lw, 'A');
+        }
+      }
+    }
+
     // 入口信号机
     for (var ib = 0; ib < this.lv.inbounds.length; ib++) {
       var inb = this.lv.inbounds[ib];
@@ -501,6 +515,25 @@
       }
       this.signal(ctx, inb.sigX - 14 * lw, inb.y, 1, busy ? C.red : C.green, lw, busy ? 1 : blink * 0.8);
     }
+  };
+
+  /** 自动进路小标 */
+  R.autoBadge = function (ctx, x, y, lw, text) {
+    ctx.save();
+    ctx.font = '700 ' + (8.2 * lw) + 'px ui-monospace,Consolas,monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    var tw = ctx.measureText(text).width;
+    var w = tw + 8 * lw, h = 11 * lw;
+    U.roundRect(ctx, x - w / 2, y - h / 2, w, h, 2 * lw);
+    ctx.fillStyle = 'rgba(10,40,32,.92)';
+    ctx.fill();
+    ctx.strokeStyle = U.rgba(C.green, 0.75);
+    ctx.lineWidth = 1 * lw;
+    ctx.stroke();
+    ctx.fillStyle = '#8ff3cd';
+    ctx.fillText(text, x, y + 0.3 * lw);
+    ctx.restore();
   };
 
   R.signal = function (ctx, x, y, dir, color, lw, alpha) {
@@ -906,8 +939,8 @@
   };
 
   /* ---------------------------- 新手引导聚光灯 ---------------------------- */
-  R.drawSpot = function (ctx) {
-    var s = this.spot;
+  R.drawSpot = function (ctx, spot, dim) {
+    var s = spot || this.spot;
     if (!s) return;
     var cam = this.cam;
     var p = cam.toScreen(s.x, s.y);
@@ -917,13 +950,15 @@
     var ry = Math.max(38, (s.ry || s.r || 70) * cam.scale) * (0.95 + 0.06 * pulse);
     var r = Math.max(rx, ry);
 
-    // 聚焦暗角
-    var g = ctx.createRadialGradient(p.x, p.y, r * 0.5, p.x, p.y, Math.max(this.w, this.h) * 0.62);
-    g.addColorStop(0, 'rgba(2,5,10,0)');
-    g.addColorStop(0.30, 'rgba(2,5,10,.30)');
-    g.addColorStop(1, 'rgba(2,5,10,.62)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, this.w, this.h);
+    // 聚焦暗角（提示模式不压暗，避免反复遮挡）
+    if (dim !== false) {
+      var g = ctx.createRadialGradient(p.x, p.y, r * 0.5, p.x, p.y, Math.max(this.w, this.h) * 0.62);
+      g.addColorStop(0, 'rgba(2,5,10,0)');
+      g.addColorStop(0.30, 'rgba(2,5,10,.30)');
+      g.addColorStop(1, 'rgba(2,5,10,.62)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
 
     // 脉冲圆环
     ctx.save();

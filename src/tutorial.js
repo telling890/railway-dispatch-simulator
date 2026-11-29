@@ -51,6 +51,7 @@
       var st = this.steps[this.idx];
       var sim = TD.App && TD.App.sim;
 
+      this._stepT = 0;
       // 进度
       this.elProg.textContent = (this.idx + 1) + ' / ' + this.steps.length;
       this.elTitle.textContent = st.title || '';
@@ -96,6 +97,18 @@
 
       // 高亮目标
       this.spot = st.target ? st.target(sim) : null;
+
+      // 兜底：等待类步骤最多 28 秒，超时也放行，避免任何情况下卡住
+      this._stepT = (this._stepT || 0) + 1 / 60;
+      if (st.mode === 'run' && st.wait && this._stepT > 28) {
+        st.wait = null;
+        this.elBtn.disabled = false;
+        this.elBtn.classList.remove('waiting');
+        this.el.classList.remove('running');
+        this.elSub.textContent = '（这一步等太久了，先往下走）';
+        this.elSub.style.display = '';
+        return;
+      }
 
       // 等待玩家完成动作
       if (st.mode === 'run' && st.wait) {
@@ -227,6 +240,12 @@
       sub: '前车马上要走的时候，"等"通常更划算。现在随便选一个，把车放进来。',
       wait: function (sim) { return T.routed(sim, 'Com1002'); },
       target: function (sim) { return T.platPos(sim, 'demo', 2); }
+    },
+    {
+      title: '想让它自己跑？',
+      text: '手动点每一趟很累。正式关卡里可以花运营收益买「自动进路」：买下某个站台后，去这个站台的列车会自动排进进路。',
+      sub: '顶栏的机器人按钮就是它。规则要花钱，所以别把所有站台都买满——留点利润。',
+      btn: '明白', mode: 'pause'
     },
     {
       title: '时间由你掌控',

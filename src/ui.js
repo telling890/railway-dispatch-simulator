@@ -39,10 +39,11 @@
         }.bind(this))(btns[i]));
       }
 
-      this.bind('chkAuto', function () {
-        var on = this.el.chkAuto.checked;
-        if (this.hooks.onAuto) this.hooks.onAuto(on);
-      });
+      if (this.el.chkAuto) {
+        this.bind('chkAuto', function () {
+          if (this.hooks.onAuto) this.hooks.onAuto(this.el.chkAuto.checked);
+        });
+      }
     },
 
     bind: function (id, fn) {
@@ -105,6 +106,7 @@
       this.el.tpSub.textContent = sim.trains.filter(function (t) { return t.st !== 'done'; }).length + ' 列在途';
 
       this.updateRows(sim);
+      if (this.screen !== undefined && !$('autopanel').classList.contains('hidden')) this.renderAuto(sim);
     },
 
     setVal: function (k, v) {
@@ -283,6 +285,77 @@
       if (y + ht > global.innerHeight - 12) y = sy - ht - 16;
       h.style.left = Math.max(8, x) + 'px';
       h.style.top = Math.max(8, y) + 'px';
+    },
+
+    /* ---------------------------- 自动进路面板 ---------------------------- */
+    toggleAuto: function () {
+      var p = $('autopanel');
+      p.classList.toggle('hidden');
+      var on = !p.classList.contains('hidden');
+      $('btnAuto').classList.toggle('on', on);
+      if (on && TD.App && TD.App.sim) this.renderAuto(TD.App.sim);
+      return on;
+    },
+
+    renderAuto: function (sim) {
+      var list = $('apList');
+      if (!list) return;
+      var rules = sim.rules || [];
+      $('apCount').textContent = rules.length + ' 条';
+
+      list.innerHTML = '';
+      if (!rules.length) {
+        list.innerHTML = '<div class="ap-empty">还没有规则。买一条后，对应站台的列车会自动排进进路——你只需要偶尔处理冲突。</div>';
+      } else {
+        rules.forEach(function (r) {
+          var st = sim.lv.stMap[r.st];
+          var name = (st ? st.name : r.st) +
+            (r.kind === 'alt' ? ' · 被占时改停' : (r.plat === 0 ? ' · 通过线' : ' · ' + r.plat + ' 台'));
+          var row = document.createElement('div');
+          row.className = 'arow' + (r.on ? '' : ' off');
+          row.innerHTML = '<span class="an"><b>' + U.esc(name) + '</b></span>' +
+            '<span class="ak' + (r.kind === 'alt' ? ' alt' : '') + '">' + (r.kind === 'alt' ? '改停' : '进站') + '</span>' +
+            '<button class="tg" title="启用/停用">' + (r.on ? '❙❙' : '▶') + '</button>' +
+            '<button class="rm" title="删除">×</button>';
+          row.querySelector('.tg').addEventListener('click', function () {
+            TD.UI.hooks.onRuleToggle && TD.UI.hooks.onRuleToggle(r.id);
+          });
+          row.querySelector('.rm').addEventListener('click', function () {
+            TD.UI.hooks.onRuleRemove && TD.UI.hooks.onRuleRemove(r.id);
+          });
+          list.appendChild(row);
+        });
+      }
+
+      // 购买按钮：每个(车站,站台)一个
+      var grid = $('apGrid'), alt = $('apAlt');
+      grid.innerHTML = ''; alt.innerHTML = '';
+      var cost = TD.RULE_COST || { route: 450, alt: 700 };
+      sim.lv.stations.forEach(function (st) {
+        var targets = st.platforms.slice();
+        if (st.bypassNode) targets.push({ no: 0, name: '通过线' });
+        targets.forEach(function (pl) {
+          var no = pl.no;
+          var owned = !!sim.findRule(st.id, no, 'route');
+          var b = document.createElement('button');
+          if (owned) b.className = 'owned';
+          b.innerHTML = U.esc(st.name) + (no === 0 ? ' 通过' : ' ' + no) +
+            '<span class="c">' + (owned ? '已买' : cost.route) + '</span>';
+          b.addEventListener('click', function () {
+            TD.UI.hooks.onRuleBuy && TD.UI.hooks.onRuleBuy(st.id, no, 'route');
+          });
+          grid.appendChild(b);
+        });
+
+        var ownedAlt = !!sim.findRule(st.id, -1, 'alt');
+        var b2 = document.createElement('button');
+        if (ownedAlt) b2.className = 'owned';
+        b2.innerHTML = U.esc(st.name) + ' 改停<span class="c">' + (ownedAlt ? '已买' : cost.alt) + '</span>';
+        b2.addEventListener('click', function () {
+          TD.UI.hooks.onRuleBuy && TD.UI.hooks.onRuleBuy(st.id, -1, 'alt');
+        });
+        alt.appendChild(b2);
+      });
     },
 
     /* ---------------------------- 选关 ---------------------------- */

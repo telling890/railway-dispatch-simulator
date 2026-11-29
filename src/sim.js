@@ -51,6 +51,9 @@
     this.occ = Object.create(null);
     lv.stations.forEach(function (st) { this.occ[st.id] = Object.create(null); }, this);
     this.uid = 0;
+    this.rules = [];          // 自动进路规则
+    this._autoId = 0;
+    this.spent = 0;           // 用于统计本关投入
 
     this.lanes = Object.create(null);
     lv.inbounds.forEach(function (ib) {
@@ -336,6 +339,7 @@
     this.spawnDue();
     this.updateLanes(h);
     this.updateTrains(h);
+    this.applyAutomation(h);
     this.retryAuto(h);
     this.releaseLocks();
     this.checkEnd();
@@ -483,6 +487,107 @@
       t.st = 'blocked';
       t.waitT = 0;
       this.emit('blocked', t);
+    }
+  };
+
+  /* ---------------------------- 自动进路 ---------------------------- */
+  var RULE_COST = { route: 450, alt: 700 };
+  TD.RULE_COST = RULE_COST;
+
+  /** 购买规则（扣钱在 UI 层判断，这里只负责记录） */
+  P.addRule = function (stId, platNo, kind) {
+    kind = kind || 'route';
+    for (var i = 0; i < this.rules.length; i++) {
+      var r = this.rules[i];
+      if (r.st === stId && r.plat === platNo && r.kind === kind) {
+        r.on = true;
+        this.emit('rule', r);
+        return r;
+      }
+    }
+    var rule = { id: ++this._autoId, st: stId, plat: platNo, kind: kind, on: true };
+    this.rules.push(rule);
+    this.emit('rule', rule);
+    return rule;
+  };
+
+  P.findRule = function (stId, platNo, kind) {
+    for (var i = 0; i < this.rules.length; i++) {
+      var r = this.rules[i];
+      if (r.st === stId && r.plat === platNo && r.kind === kind) return r;
+    }
+    return null;
+  };
+
+  P.removeRule = function (id) {
+    for (var i = 0; i < this.rules.length; i++) {
+      if (this.rules[i].id === id) { this.rules.splice(i, 1); return true; }
+    }
+    return false;
+  };
+
+  P.toggleRule = function (id) {
+    var r = null;
+    for (var i = 0; i < this.rules.length; i++) if (this.rules[i].id === id) r = this.rules[i];
+    if (!r) return null;
+    r.on = !r.on;
+    return r;
+  };
+
+  /** 有规则命的站台（渲染用） */
+  P.ruledPlatforms = function (stId) {
+    var out = Object.create(null);
+    for (var i = 0; i < this.rules.length; i++) {
+      var r = this.rules[i];
+      if (r.st === stId && r.on && r.kind === 'route') out[r.plat] = true;
+    }
+    return out;
+  };
+
+  P.autoOn = function (stId) {
+    for (var i = 0; i < this.rules.length; i++) {
+      if (this.rules[i].st === stId && this.rules[i].on) return true;
+    }
+    return false;
+  };
+
+  P.applyAutomation = function (h) {
+    if (!this.rules.length) return;
+    for (var i = 0; i < this.trains.length; i++) {
+      var t = this.trains[i];
+      if (t.st !== 'lane' && t.st !== 'hold') continue;
+      if (t.st === 'lane' && this.lanes[t.lane].list[0] !== t) continue;
+      var mv = this.currentMove(t);
+      if (!mv || mv.kind !== 'stop') continue;
+      var need = mv.thru ? 0 : mv.plat;
+
+      var hit = null;
+      for (var k = 0; k < this.rules.length; k++) {
+        var r = this.rules[k];
+        if (!r.on || r.st !== mv.st) continue;
+        if (r.kind === 'route' && r.plat === need) { hit = r; break; }
+        if (r.kind === 'alt') { hit = r; break; }
+      }
+      if (!hit) { t._autoT = 0; continue; }
+
+      // 留一点点"反应时间"，让玩家看得见系统在工作
+      t._autoT = (t._autoT || 0) + h;
+      if (t._autoT < 0.7) continue;
+      t._autoT = 0;
+
+      if (hit.kind === 'route') {
+        var res = this.routeTo(t, mv.st, need);
+        if (res.ok) this.emit('auto', { train: t, rule: hit });
+      } else {
+        var res2 = this.routeTo(t, mv.st, need);
+        if (res2.ok) { this.emit('auto', { train: t, rule: hit }); continue; }
+        var reach = (this.lv.reach[t.lane] || {})[mv.st] || [];
+        for (var q = 0; q < reach.length; q++) {
+          if (!reach[q]) continue;
+          var res3 = this.routeTo(t, mv.st, reach[q]);
+          if (res3.ok) { this.emit('auto', { train: t, rule: hit }); break; }
+        }
+      }
     }
   };
 
