@@ -155,12 +155,12 @@
       name: '北京南', en: 'BEIJING SOUTH', plate: 'teal',
       clock0: 7 * 3600 + 40 * 60, slack: 17, trains: 28, gap: 11, extraOffers: 3,
       targets: [6500, 9200, 10680],
-      real: '真实 13 站台 / 24 到发线，京沪场 + 京津城际场；本关 8 个站台面',
-      desc: '京沪高铁与京津城际在这里分场作业，两个场各有独立咽喉、互不干扰；中间留一条正线给直通车通过。',
-      hint: '两个场可以同时进车；直通车走正线，别让它去占站台。',
+      real: '真实：13 座站台（11 岛式 + 2 侧式）/ 24 股道；普速场 1–5 站台，高速场 6–17 站台',
+      desc: '北京南按站台号分两个场：1–5 站台是普速场（京沪既有线），6–17 站台是高速场（京沪高铁、京津城际）。两场各有独立咽喉。',
+      hint: '两场可以同时进车；直通车走正线，别让它去占站台。',
       fields: [
-        { key: 'jh', name: '京沪场', en: 'JINGHU', above: 2, below: 2, fromLabel: '京沪高铁 到达', toLabel: '京沪场 出站' },
-        { key: 'jj', name: '京津场', en: 'JINGJIN', above: 2, below: 2, fromLabel: '京津城际 到达', toLabel: '京津场 出站' }
+        { key: 'ps', name: '普速场', en: 'CONV', above: 2, below: 2, fromLabel: '京沪既有线 到达', toLabel: '普速场 出站' },
+        { key: 'gs', name: '高速场', en: 'HSR', above: 2, below: 2, fromLabel: '京沪高铁 到达', toLabel: '高速场 出站' }
       ]
     });
   }
