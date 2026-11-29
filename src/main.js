@@ -371,6 +371,21 @@
     TD.UI.update(sim, U.now(), true);
   }
 
+  /** 选中某车给它排接车进路：未进站的车一律走"预排"，由接近区段自动兑现 */
+  function dispatchSel(stId, platNo) {
+    var sim = App.sim, sel = sim && sim.sel;
+    if (!sel) return false;
+    if (sel.st === 'lane' || sel.st === 'hold') {
+      var r = sim.preRoute(sel, stId, platNo);
+      if (r.ok) { TD.Sound.sigOpen(); TD.UI.toast(r.msg, 'gold', '预排进路'); sim.sel = null; }
+      else { TD.Sound.sigDeny(); TD.UI.toast(r.msg, 'warn'); }
+      TD.UI.update(sim, U.now(), true);
+      return true;
+    }
+    tryRoute(sel, stId, platNo);
+    return true;
+  }
+
   function tryRoute(train, stId, platNo) {
     var r = App.sim.routeTo(train, stId, platNo);
     if (r.ok) {
@@ -386,6 +401,23 @@
   /* 裸点站台：找图定要进这里的列车 */
   function routeByPlatform(stId, platNo) {
     var sim = App.sim;
+
+    /* 选中了还没进站的车 → 预排接车进路（真实调度就是先排进路、信号开放后不停车） */
+    var sel = sim.sel;
+    if (sel && (sel.st === 'lane' || sel.st === 'hold')) {
+      var r0 = sim.preRoute(sel, stId, platNo);
+      if (r0.ok) {
+        TD.Sound.sigOpen();
+        TD.UI.toast(r0.msg, 'gold', '预排进路');
+        sim.sel = null;
+      } else {
+        TD.Sound.sigDeny();
+        TD.UI.toast(r0.msg, 'warn');
+      }
+      TD.UI.update(sim, U.now(), true);
+      return;
+    }
+
     var cands = sim.trains.filter(function (t) {
       if (t.st !== 'lane' && t.st !== 'hold') return false;
       if (t.st === 'lane' && sim.lanes[t.lane].list[0] !== t) return false;
@@ -608,7 +640,7 @@
         if (!App.sim.sel) { TD.UI.toast('先选中一列车', 'warn'); return; }
         var mv = App.sim.currentMove(App.sim.sel);
         if (!mv || mv.kind !== 'stop') { TD.UI.toast('该列车无需进路', 'warn'); return; }
-        tryRoute(App.sim.sel, mv.st, no);
+        dispatchSel(mv.st, no);
       }
     });
 
@@ -629,12 +661,12 @@
     if (pk.type === 'train') { selectTrain(pk.train); return; }
 
     if (pk.type === 'plat') {
-      if (App.sim.sel) tryRoute(App.sim.sel, pk.st.id, pk.platNo);
+      if (App.sim.sel) { dispatchSel(pk.st.id, pk.platNo); return; }
       else routeByPlatform(pk.st.id, pk.platNo);
       return;
     }
     if (pk.type === 'bypass') {
-      if (App.sim.sel) tryRoute(App.sim.sel, pk.st.id, 0);
+      if (App.sim.sel) { dispatchSel(pk.st.id, 0); return; }
       else routeByPlatform(pk.st.id, 0);
       return;
     }

@@ -171,6 +171,7 @@
     this.drawApproaches(ctx, sim);
     this.drawStationHall(ctx);
     this.drawTracks(ctx, sim);
+    this.drawBlocks(ctx, sim);
     this.drawRoutes(ctx, sim);
     this.drawJoints(ctx);
     this.drawPlatforms(ctx, sim);
@@ -354,6 +355,47 @@
       ctx.moveTo(n.x - a, n.y - a); ctx.lineTo(n.x + a, n.y + a);
       ctx.moveTo(n.x + a, n.y - a); ctx.lineTo(n.x - a, n.y + a);
       ctx.stroke();
+    }
+  };
+
+  /* ---------------------------- 接近区段闭塞分区 ---------------------------- */
+  R.drawBlocks = function (ctx, sim) {
+    var lw = 1 / this.cam.scale;
+    var SEG = 170, N = 6;
+    for (var i = 0; i < this.lv.inbounds.length; i++) {
+      var ib = this.lv.inbounds[i];
+      var lane = sim.lanes[ib.id];
+      if (!lane) continue;
+      var xEnd = ib.sigX, xStart = xEnd - SEG * N;
+      // 每辆车占用的 x 区间
+      var busy = [];
+      for (var j = 0; j < sim.trains.length; j++) {
+        var t = sim.trains[j];
+        if (t.st !== 'lane' || t.lane !== ib.id) continue;
+        var p = sim.posOf(t);
+        busy.push([p.x - t.bodyLen, p.x]);
+      }
+      for (var k = 0; k < N; k++) {
+        var bx0 = xStart + k * SEG, bx1 = bx0 + SEG;
+        var occ = false;
+        for (var q = 0; q < busy.length; q++) {
+          if (busy[q][1] > bx0 && busy[q][0] < bx1) { occ = true; break; }
+        }
+        var y = ib.y + 14 * lw;
+        ctx.strokeStyle = occ ? 'rgba(255,178,64,.75)' : 'rgba(96,128,170,.30)';
+        ctx.lineWidth = occ ? 2.4 * lw : 1.4 * lw;
+        ctx.beginPath();
+        ctx.moveTo(bx0 + 3 * lw, y);
+        ctx.lineTo(bx1 - 3 * lw, y);
+        ctx.stroke();
+        // 分区界标
+        ctx.strokeStyle = 'rgba(120,156,200,.45)';
+        ctx.lineWidth = 1 * lw;
+        ctx.beginPath();
+        ctx.moveTo(bx1, ib.y + 10 * lw);
+        ctx.lineTo(bx1, ib.y + 20 * lw);
+        ctx.stroke();
+      }
     }
   };
 
@@ -785,6 +827,31 @@
       ctx.fillStyle = 'rgba(255,92,108,.9)';
       ctx.beginPath(); ctx.arc(pR.x, pR.y, 1.8 * lw, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+
+      // 预排进路（虚线）
+      if (tr.pre) {
+        var pst = sim.lv.stMap[tr.pre.st];
+        var ppl = null;
+        if (pst) {
+          ppl = (tr.pre.plat === 0) ? (pst.bypassNode ? sim.lv.g.nodes[pst.bypassNode] : null)
+                                    : pst.platsByNo[tr.pre.plat];
+        }
+        if (ppl) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(120,226,255,.55)';
+          ctx.lineWidth = 1.6 * lw;
+          ctx.setLineDash([6 * lw, 7 * lw]);
+          ctx.lineDashOffset = -this.time * 40 * lw;
+          ctx.beginPath();
+          ctx.moveTo(pF.x, pF.y);
+          ctx.lineTo(ppl.x, ppl.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(120,226,255,.9)';
+          ctx.beginPath(); ctx.arc(ppl.x, ppl.y, 3 * lw, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
 
       // 选中光圈
       if (selected) {

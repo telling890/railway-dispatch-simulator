@@ -57,6 +57,7 @@
     this.occ = Object.create(null);
     lv.stations.forEach(function (st) { this.occ[st.id] = Object.create(null); }, this);
     this.uid = 0;
+    this.preCount = 0;
     this.rules = [];          // 自动进路规则
     this.offers = [];         // 可接合同
     this._offerSeq = 0;
@@ -353,6 +354,7 @@
     this.t += h;
     this.spawnDue();
     this.pumpOffers(h);
+    this.applyPreRoutes();
     this.updateLanes(h);
     this.updateTrains(h);
     this.applyAutomation(h);
@@ -435,6 +437,7 @@
   /** 列车离场 */
   P.finish = function (t) {
     if (t.st === 'done') return;
+    t.pre = null;
     t.st = 'done';
     t.doneT = this.t;
     this.served++;
@@ -503,6 +506,57 @@
       t.st = 'blocked';
       t.waitT = 0;
       this.emit('blocked', t);
+    }
+  };
+
+  /* ---------------------------- 预排接车进路 ---------------------------- */
+  /** 给还没到站的车预先排好接车股道：到接近区段时自动排进路，信号一开列车就不停车 */
+  P.preRoute = function (train, stId, platNo) {
+    if (!train) return { ok: false, msg: '未选中列车' };
+    if (this.state !== 'running') return { ok: false, msg: '调度已结束' };
+    if (train.st !== 'lane' && train.st !== 'hold') {
+      return { ok: false, msg: train.name + ' 已在运行，不能再预排' };
+    }
+    var mv = this.currentMove(train);
+    if (!mv || mv.kind !== 'stop') return { ok: false, msg: '该列车无需接车进路' };
+    var st = this.lv.stMap[stId];
+    if (!st) return { ok: false, msg: '未知车站' };
+    var want = (platNo === 0 || platNo === 'T') ? 0 : platNo;
+    var reach = (this.lv.reach[train.lane] || {})[stId] || [];
+    if (want !== 0 && reach.indexOf(want) < 0) return { ok: false, msg: '该股道从这端进不去' };
+    if (train.pre && train.pre.st === stId && train.pre.plat === want) {
+      return { ok: false, msg: '已经预排过了' };
+    }
+    train.pre = { st: stId, plat: want };
+    this.emit('preRoute', { train: train, st: stId, plat: want, stName: st.name });
+    return {
+      ok: true,
+      msg: '已预排：' + train.name + ' → ' + st.name + (want === 0 ? ' 正线' : ' ' + want + ' 股道')
+    };
+  };
+
+  P.clearPre = function (train) {
+    if (train && train.pre) { train.pre = null; return true; }
+    return false;
+  };
+
+  /** 接近区段自动兑现预排进路 */
+  P.applyPreRoutes = function () {
+    for (var i = 0; i < this.trains.length; i++) {
+      var t = this.trains[i];
+      if (!t.pre) continue;
+      if (t.st !== 'lane' && t.st !== 'hold') { t.pre = null; continue; }
+      var lane0 = this.lanes[t.lane];
+      if (!lane0) { t.pre = null; continue; }
+      if (t.st === 'lane' && lane0.list[0] !== t) continue;      // 只有队首能锁进路
+      if (lane0.sigS - t.s > 300) continue;                       // 还没进接近区段
+      var res = this.routeTo(t, t.pre.st, t.pre.plat);
+      if (res.ok) {
+        this.preCount++;
+        this.emit('preApplied', { train: t, st: t.pre.st, plat: t.pre.plat });
+        t.pre = null;
+      }
+      // 排不进就保持预排，信号保持红灯，等股道空出来自动再试
     }
   };
 
