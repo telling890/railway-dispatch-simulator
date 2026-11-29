@@ -6,6 +6,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+
+# 输出目录必须是绝对路径，且不能落在仓库里（否则会把 exe/zip 提交进去）
+$desk = [Environment]::GetFolderPath('Desktop')
+if ([string]::IsNullOrWhiteSpace($desk)) { $desk = Join-Path $env:USERPROFILE 'Desktop' }
+if ([string]::IsNullOrWhiteSpace($OutDir)) { $OutDir = Join-Path $desk '铁路调度模拟器-独立版' }
+$OutDir = [System.IO.Path]::GetFullPath($OutDir)
+if ($OutDir.StartsWith([System.IO.Path]::GetFullPath($root), [StringComparison]::OrdinalIgnoreCase)) {
+  $OutDir = Join-Path $desk '铁路调度模拟器-独立版'
+  Write-Warning "输出目录不能放在仓库里，已改到 $OutDir"
+}
 $build = Join-Path $PSScriptRoot 'build'
 $exeName = '铁路调度模拟器.exe'
 function Say($m) { Write-Host "  $m" }
