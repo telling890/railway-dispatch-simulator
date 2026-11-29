@@ -147,6 +147,7 @@
     });
     on('btnList', function () { TD.UI.togglePanel(); });
     on('btnAuto', function () { if (TD.App.sim) TD.UI.toggleAuto(); });
+    on('btnTt', function () { TD.UI.toggleTimetable(); });
 
     // 自建站场工具条
     var tools = document.querySelectorAll('.bb-tool');
@@ -402,6 +403,21 @@
   function routeByPlatform(stId, platNo) {
     var sim = App.sim;
 
+    /* 股道上停着"待发车"的车 → 点它所在股道 = 排发车进路 */
+    var depT = null;
+    sim.trains.forEach(function (t) {
+      if (t.st !== 'blocked' || !t.needDepart) return;
+      var n = sim.g.nodes[t.node];
+      if (n && n.st === stId && n.no === platNo) depT = t;
+    });
+    if (depT) {
+      var rd = sim.depart(depT);
+      if (rd.ok) { TD.Sound.sigOpen(); TD.UI.toast(rd.msg, 'gold', '发车进路'); sim.sel = null; }
+      else { TD.Sound.sigDeny(); TD.UI.toast(rd.msg, 'bad'); }
+      TD.UI.update(sim, U.now(), true);
+      return;
+    }
+
     /* 选中了还没进站的车 → 预排接车进路（真实调度就是先排进路、信号开放后不停车） */
     var sel = sim.sel;
     if (sel && (sel.st === 'lane' || sel.st === 'hold')) {
@@ -488,6 +504,18 @@
       }
     }
     return null;
+    // 出口（发车方向）：点出口 = 排发车进路
+    var exs = App.sim.lv.exits;
+    for (var ei = 0; ei < exs.length; ei++) {
+      var ex = exs[ei];
+      var exn = App.sim.lv.g.nodes[ex.node];
+      if (!exn) continue;
+      var ep = cam.toScreen(exn.x, exn.y);
+      if (Math.abs(ep.x - sx) < 34 && Math.abs(ep.y - sy) < 26) {
+        return { type: 'exit', ex: ex };
+      }
+    }
+
   }
 
   /* ============================================================
@@ -658,7 +686,33 @@
     if (!pk) pk = pick(sx, sy);
     if (!pk) { App.sim.sel = null; return; }
 
-    if (pk.type === 'train') { selectTrain(pk.train); return; }
+    if (pk.type === 'train') {
+      // 点一辆"待发车"的车 = 直接给它排发车进路
+      if (pk.train.needDepart && pk.train.st === 'blocked') {
+        var rdd = App.sim.depart(pk.train);
+        if (rdd.ok) { TD.Sound.sigOpen(); TD.UI.toast(rdd.msg, 'gold', '发车进路'); App.sim.sel = null; }
+        else { TD.Sound.sigDeny(); TD.UI.toast(rdd.msg, 'bad'); }
+        TD.UI.update(App.sim, U.now(), true);
+        return;
+      }
+      selectTrain(pk.train);
+      return;
+    }
+
+    if (pk.type === 'exit') {
+      var sim2 = App.sim;
+      var cand = null;
+      if (sim2.sel && sim2.sel.needDepart) cand = sim2.sel;
+      if (!cand) {
+        cand = sim2.trains.filter(function (t) { return t.needDepart && t.st === 'blocked'; })[0];
+      }
+      if (!cand) { TD.UI.toast('没有等待发车的列车', 'warn'); return; }
+      var rd = sim2.depart(cand);
+      if (rd.ok) { TD.Sound.sigOpen(); TD.UI.toast(rd.msg, 'gold', '发车进路'); sim2.sel = null; }
+      else { TD.Sound.sigDeny(); TD.UI.toast(rd.msg, 'bad'); }
+      TD.UI.update(sim2, U.now(), true);
+      return;
+    }
 
     if (pk.type === 'plat') {
       if (App.sim.sel) { dispatchSel(pk.st.id, pk.platNo); return; }

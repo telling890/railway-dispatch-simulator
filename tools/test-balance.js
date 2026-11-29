@@ -9,6 +9,7 @@ function play(li, react, sloppy, smart) {
   const lv = TD.buildLevel(li);
   if (lv.build) return null;
   const sim = new TD.Sim(lv);
+  sim.autoDepart = true;   // 测试脚本代替玩家排发车进路
   sim.paused = false; sim.speedMul = 1;
   let acc = 0, maxSim = 1200;
   const rnd = TD.U.mulberry32(1234 + li * 7);

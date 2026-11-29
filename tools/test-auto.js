@@ -68,7 +68,7 @@ async function pump(ws, sec) {
     console.log('== 进入昆明北 ==');
     await ev(ws, `document.getElementById('btnStart').click()`); await sleep(250);
     await ev(ws, `document.querySelectorAll('.lcard')[1].click()`); await sleep(320);
-    await ev(ws, `document.getElementById('btnGo').click()`); await sleep(400);
+    await ev(ws, `document.getElementById('btnGo').click(); TD.App.TEST_AUTO_DEPART = true`); await sleep(400);
     let st = await ev(ws, `({lv:TD.App.lv.id, rules:(TD.App.sim.rules||[]).length})`);
     ok(st.lv === 'kmn' && st.rules === 0, '进入关卡且无规则', JSON.stringify(st));
 

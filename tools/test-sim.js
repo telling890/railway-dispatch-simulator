@@ -14,6 +14,7 @@ function playLevel(idx, opts = {}) {
   const lv = TD.buildLevel(idx);
   if (lv.build) return null;
   const sim = new TD.Sim(lv);
+  sim.autoDepart = true;   // 测试脚本代替玩家排发车进路
   sim.paused = false;
   sim.speedMul = 1;
 

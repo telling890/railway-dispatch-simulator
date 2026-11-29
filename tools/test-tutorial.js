@@ -133,7 +133,7 @@ async function main() {
     ok(st.name.indexOf('调度入门') >= 0, '简介页是教程', st.name);
     ok(st.btn.indexOf('开始教程') >= 0, '按钮文案改为「开始教程」', st.btn);
 
-    await ev(ws, `document.getElementById('btnGo').click()`);
+    await ev(ws, `document.getElementById('btnGo').click(); TD.App.TEST_AUTO_DEPART = true`);
     await sleep(400);
     st = await ev(ws, `({active: TD.Tutorial.active, idx: TD.Tutorial.idx,
       paused: TD.App.sim.paused, vis: document.getElementById('tutCard').classList.contains('on'),

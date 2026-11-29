@@ -107,6 +107,7 @@
 
       this.updateRows(sim);
       this.renderOffers(sim);
+      if (TD && TD.App && $('ttpanel') && !$('ttpanel').classList.contains('hidden')) this.renderTimetable(sim);
       if (this.screen !== undefined && !$('autopanel').classList.contains('hidden')) this.renderAuto(sim);
     },
 
@@ -288,6 +289,55 @@
       h.style.top = Math.max(8, y) + 'px';
     },
 
+    /* ---------------------------- 列车时刻表 ---------------------------- */
+    toggleTimetable: function () {
+      var p = $('ttpanel');
+      p.classList.toggle('hidden');
+      var on = !p.classList.contains('hidden');
+      $('btnTt').classList.toggle('on', on);
+      if (on && TD.App && TD.App.sim) this.renderTimetable(TD.App.sim);
+      return on;
+    },
+
+    renderTimetable: function (sim) {
+      var list = $('ttList');
+      if (!list) return;
+      var rows = [];
+      // 未出场的车（按图定）
+      (sim.pending || []).forEach(function (t) {
+        rows.push({ name: t.name, cls: t.cls, due: (t.stops[0] || {}).due || 0, state: '未到场', plat: (t.stops[0] || {}).plat, st: (t.stops[0] || {}).st, k: 2 });
+      });
+      sim.trains.forEach(function (t) {
+        if (t.st === 'done') return;
+        var mv = sim.currentMove(t);
+        var due = mv && mv.due ? mv.due : 0;
+        var txt = '运行中', k = 1;
+        if (t.st === 'dwell') { txt = '停站 ' + Math.ceil(Math.max(0, t.dwellMax - t.dwellT)) + 's'; k = 1; }
+        else if (t.st === 'blocked') { txt = t.needDepart ? '待发车' : '待发车进路'; k = 0; }
+        else if (t.st === 'hold') { txt = '待接车'; k = 0; }
+        else if (t.st === 'lane') { txt = '进站中'; k = 1; }
+        rows.push({
+          name: t.name, cls: t.cls, due: due,
+          state: txt, k: k,
+          plat: mv && mv.kind === 'stop' ? sim.routeText(mv).text : '驶离',
+          st: mv && mv.st ? ((sim.lv.stMap[mv.st] || {}).name || '') : ''
+        });
+      });
+      rows.sort(function (a, b) { return (a.due || 1e9) - (b.due || 1e9); });
+      var late = rows.filter(function (r) { return r.k === 0; }).length;
+      $('ttSub').textContent = rows.length + ' 趟 · ' + late + ' 趟待处理';
+
+      var html = '<div class="tt-row tt-head"><span>车次</span><span>计划</span><span>股道</span><span>状态</span></div>';
+      rows.slice(0, 40).forEach(function (r) {
+        html += '<div class="tt-row k' + r.k + '">' +
+          '<span class="n">' + U.esc(r.name) + '</span>' +
+          '<span class="d">' + (r.due ? U.fmtHM(r.due) : '--:--') + '</span>' +
+          '<span class="p">' + U.esc(String(r.plat === 0 ? '正线' : r.plat)) + '</span>' +
+          '<span class="s">' + U.esc(r.state) + '</span></div>';
+      });
+      list.innerHTML = html;
+    },
+
     /* ---------------------------- 自建站场 ---------------------------- */
     enterBuild: function (B) {
       $('buildbar').classList.remove('hidden');
@@ -401,11 +451,14 @@
         rules.forEach(function (r) {
           var st = sim.lv.stMap[r.st];
           var name = (st ? st.name : r.st) +
-            (r.kind === 'alt' ? ' · 被占时改停' : (r.plat === 0 ? ' · 通过线' : ' · ' + r.plat + ' 台'));
+            (r.kind === 'dep' ? ' · 自动发车'
+              : r.kind === 'alt' ? ' · 被占时改停'
+              : (r.plat === 0 ? ' · 通过线' : ' · ' + r.plat + ' 台'));
           var row = document.createElement('div');
           row.className = 'arow' + (r.on ? '' : ' off');
           row.innerHTML = '<span class="an"><b>' + U.esc(name) + '</b></span>' +
-            '<span class="ak' + (r.kind === 'alt' ? ' alt' : '') + '">' + (r.kind === 'alt' ? '改停' : '进站') + '</span>' +
+            '<span class="ak' + (r.kind === 'alt' ? ' alt' : r.kind === 'dep' ? ' dep' : '') + '">' +
+              (r.kind === 'alt' ? '改停' : r.kind === 'dep' ? '发车' : '进站') + '</span>' +
             '<button class="tg" title="启用/停用">' + (r.on ? '❙❙' : '▶') + '</button>' +
             '<button class="rm" title="删除">×</button>';
           row.querySelector('.tg').addEventListener('click', function () {
@@ -437,6 +490,15 @@
           });
           grid.appendChild(b);
         });
+
+        var ownedDep = !!sim.findRule(st.id, -1, 'dep');
+        var bd = document.createElement('button');
+        if (ownedDep) bd.className = 'owned';
+        bd.innerHTML = U.esc(st.name) + ' 发车<span class="c">' + (ownedDep ? '已买' : cost.dep) + '</span>';
+        bd.addEventListener('click', function () {
+          TD.UI.hooks.onRuleBuy && TD.UI.hooks.onRuleBuy(st.id, -1, 'dep');
+        });
+        alt.appendChild(bd);
 
         var ownedAlt = !!sim.findRule(st.id, -1, 'alt');
         var b2 = document.createElement('button');

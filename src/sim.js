@@ -455,6 +455,16 @@
   };
 
   P.completeMove = function (t) {
+    if (t.activeRoute && t.activeRoute.isShunt) {
+      t.activeRoute = null;
+      t.st = 'dwell';
+      t.dwellT = 0;
+      t.dwellMax = 4;
+      t.plat = t.targetPlat;
+      if (this.occ[t.lv.stations[0].id]) { /* 占用表在 finishDwell 后重建 */ }
+      return;
+    }
+
     var mv = this.currentMove(t);
     if (!mv) { this.finish(t); return; }
 
@@ -499,14 +509,89 @@
     if (t.mi >= t.itin.length) { this.finish(t); return; }
     var nx = this.currentMove(t);
     if (nx.kind === 'stop') { t.st = 'hold'; t.waitT = 0; return; }
+
+    /* 出站：必须有发车进路。买了"自动发车"规则才自动开放，否则等调度员排 */
+    var autoDep = this.autoDepart || (global.TD && TD.App && TD.App.TEST_AUTO_DEPART);
+    if (nx.exit && !this.hasDepRule(t) && !autoDep) {
+      t.st = 'blocked';
+      t.waitT = 0;
+      t.needDepart = true;
+      this.emit('needDepart', t);
+      return;
+    }
+    t.needDepart = false;
+    t.depCleared = true;                   // 已获发车授权，区间一空就自动放
     if (this.tryAuto(t)) {
       TD.Sound.depart();
       this.emit('depart', t);
     } else {
       t.st = 'blocked';
       t.waitT = 0;
-      this.emit('blocked', t);
+      this.emit('needDepart', t);
+      this.emit('depWait', t);
     }
+  };
+
+  /** 该车所在站场是否买了"自动发车" */
+  P.hasDepRule = function (t) {
+    if (!this.rules || !this.rules.length) return false;
+    var node = this.g.nodes[t.node];
+    var stId = node && node.st;
+    for (var i = 0; i < this.rules.length; i++) {
+      var r = this.rules[i];
+      if (r.kind === 'dep' && r.on && (!stId || r.st === stId)) return true;
+    }
+    return false;
+  };
+
+  /** 玩家排发车进路 */
+  P.depart = function (train) {
+    if (!train) return { ok: false, msg: '未选中列车' };
+    if (this.state !== 'running') return { ok: false, msg: '调度已结束' };
+    if (train.st !== 'blocked') {
+      return { ok: false, msg: train.name + ' 当前不在待发车状态' };
+    }
+    var mv = this.currentMove(train);
+    if (!mv || !mv.exit) return { ok: false, msg: '该列车不需要发车进路' };
+    train.needDepart = false;
+    train.depCleared = true;
+    var res = this.tryAuto(train);
+    if (!res) {
+      return { ok: true, msg: train.name + ' 发车已授权，等区间空闲后自动开放' };
+    }
+    TD.Sound.depart();
+    this.emit('depart', train);
+    return { ok: true, msg: train.name + ' 发车进路已开放' };
+  };
+
+  /* ---------------------------- 站内转线作业 ---------------------------- */
+  P.shunt = function (train, stId, platNo) {
+    if (!train) return { ok: false, msg: '未选中列车' };
+    if (this.state !== 'running') return { ok: false, msg: '调度已结束' };
+    if (train.st !== 'dwell') return { ok: false, msg: '只有在站台停稳的车才能转线' };
+    var st = this.lv.stMap[stId];
+    if (!st) return { ok: false, msg: '未知车站' };
+    var dest = st.platsByNo[platNo];
+    if (!dest) return { ok: false, msg: '没有这个股道' };
+    var from = this.g.nodes[train.node];
+    if (!from || from.st !== stId) return { ok: false, msg: '该车不在这座车站' };
+    if (train.node === dest.node) return { ok: false, msg: '已经在这个股道上了' };
+    if (this.occ[stId] && this.occ[stId][platNo]) return { ok: false, msg: platNo + ' 股道被占用' };
+    var seq = this.g.path(from.node, dest.node, { avoid: null });
+    if (!seq) return { ok: false, msg: '转线进路排不出来' };
+    if (this.conflict(seq, train.node, train)) return { ok: false, msg: '转线进路与现有进路冲突' };
+
+    var mv = this.currentMove(train);
+    this.commitRoute(train, seq, train.node, {
+      kind: 'shunt', st: stId, plat: platNo, thru: false,
+      node: dest.node, due: mv ? mv.due : null, dwell: 0
+    }, true, dest.node, platNo);
+    if (train.activeRoute) train.activeRoute.isShunt = true;
+    train.shunts = (train.shunts || 0) + 1;
+    train.st = 'run';
+    train.targetPlat = platNo;
+    this.emit('shunt', { train: train, st: stId, plat: platNo });
+    return { ok: true, msg: train.name + ' 转线至 ' + platNo + ' 股道' };
   };
 
   /* ---------------------------- 预排接车进路 ---------------------------- */
@@ -654,7 +739,7 @@
   };
 
   /* ---------------------------- 自动进路 ---------------------------- */
-  var RULE_COST = { route: 450, alt: 700 };
+  var RULE_COST = { route: 450, alt: 700, dep: 420 };
   TD.RULE_COST = RULE_COST;
 
   /** 购买规则（扣钱在 UI 层判断，这里只负责记录） */
@@ -758,6 +843,7 @@
     for (var i = 0; i < this.trains.length; i++) {
       var t = this.trains[i];
       if (t.st !== 'blocked') continue;
+      if (t.needDepart) continue;          // 等调度员排发车进路，不能被自动放行
       if (this.tryAuto(t)) {
         TD.Sound.depart();
         this.emit('depart', t);

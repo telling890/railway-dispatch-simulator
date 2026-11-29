@@ -118,7 +118,7 @@ async function main() {
     s = await evalJS(ws, `({screen: TD.App.screen, name: document.getElementById('introName').textContent})`);
     ok(s.screen === 'intro' && s.name.indexOf('昆明') >= 0, '关卡简介（昆明）', JSON.stringify(s));
 
-    await evalJS(ws, `document.getElementById('btnGo').click()`);
+    await evalJS(ws, `document.getElementById('btnGo').click(); TD.App.TEST_AUTO_DEPART = true`);
     await sleep(300);
     s = await evalJS(ws, `({screen: TD.App.screen, paused: TD.App.sim.paused})`);
     ok(s.screen === 'playing' && !s.paused, '开始调度', JSON.stringify(s));

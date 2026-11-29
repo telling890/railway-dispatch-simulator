@@ -221,8 +221,8 @@
     {
       title: '进站、停站、发车',
       mode: 'run',
-      text: '列车进站了。站台下面的蓝条是停站时间，走完会自动发车。',
-      sub: '停站期间站台被占用，别的车就进不来这一条线。',
+      text: '列车进站了。站台下面的蓝条走完就停稳了——出站要你排发车进路。',
+      sub: '停稳后它会亮「待发车」，点一下这辆车就是开放发车信号。停站期间这条股道一直被占。',
       wait: function (sim) { return T.arrived(sim, 'Com1001'); },
       target: function (sim) { return T.platPos(sim, 'demo', 2); }
     },

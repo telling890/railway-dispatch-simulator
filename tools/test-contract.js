@@ -61,7 +61,7 @@ async function pump(ws, sec) {
 
     await ev(ws, `document.getElementById('btnStart').click()`); await sleep(250);
     await ev(ws, `document.querySelectorAll('.lcard')[1].click()`); await sleep(320);
-    await ev(ws, `document.getElementById('btnGo').click()`); await sleep(400);
+    await ev(ws, `document.getElementById('btnGo').click(); TD.App.TEST_AUTO_DEPART = true`); await sleep(400);
 
     const cfg = await ev(ws, `JSON.stringify({offers:(TD.App.lv.offers||[]).length, firstAt:(TD.App.lv.offers[0]||{}).offerAt})`);
     ok(JSON.parse(cfg).offers === 2, '关卡带 2 个合同报价', cfg);

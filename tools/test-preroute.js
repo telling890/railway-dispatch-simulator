@@ -61,7 +61,7 @@ async function click(ws, x, y) {
     await rpc(ws, 'Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     await rpc(ws, 'Page.navigate', { url: 'file:///' + ROOT.replace(/\\/g, '/') + '/index.html?level=1&intro=1' });
     await sleep(2200);
-    await ev(ws, `document.getElementById('btnGo').click()`);
+    await ev(ws, `document.getElementById('btnGo').click(); TD.App.TEST_AUTO_DEPART = true`);
     await sleep(500);
 
     console.log('== 让第二列车还在接近区段外（未到信号）==');

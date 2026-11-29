@@ -42,6 +42,9 @@
       </div>
     </div>
     <div class="tb-right">
+      <button class="iconbtn" id="btnTt" title="列车时刻表 (T)">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v2H4V5Zm0 4h16v2H4V9Zm0 4h10v2H4v-2Zm0 4h7v2H4v-2Zm13-9h3v11h-3V8Z"/></svg>
+      </button>
       <button class="iconbtn" id="btnAuto" title="自动进路 (A)">
         <svg viewBox="0 0 24 24"><path d="M6 8h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Zm3 3.4a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4Zm6 0a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4ZM11 3h2v3.2h-2V3Z"/></svg>
       </button>
@@ -76,6 +79,13 @@
     </div>
   </aside>
 
+  <!-- ======================= 时刻表 ======================= -->
+  <aside id="ttpanel" class="hud hidden">
+    <div class="tp-head"><span>列车时刻表</span><span class="tp-sub" id="ttSub">—</span></div>
+    <div class="tt-list" id="ttList"></div>
+    <div class="tt-note">计划时刻为图定到点；「实」按当前实际进度估算。点出口可排发车进路。</div>
+  </aside>
+
   <!-- ======================= 自动进路面板 ======================= -->
   <aside id="autopanel" class="hud hidden">
     <div class="tp-head">
@@ -86,7 +96,7 @@
     <div class="ap-foot">
       <div class="ap-sec">买一条「自动进站」</div>
       <div class="ap-grid" id="apGrid"></div>
-      <div class="ap-sec">或买「被占时自动改停」</div>
+      <div class="ap-sec">或买「被占时自动改停」/「自动发车」</div>
       <div class="ap-grid" id="apAlt"></div>
       <div class="ap-note">规则永久生效，直到你删掉；每买一条都要花钱，钱从运营收益里出。</div>
     </div>
