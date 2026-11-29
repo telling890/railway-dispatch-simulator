@@ -26,7 +26,13 @@ foreach ($f in @('README.md')) {
   if (Test-Path $p) { Copy-Item $p $OutDir }
 }
 $shots = Join-Path $root 'shots'
-if (Test-Path $shots) { Copy-Item $shots (Join-Path $OutDir 'shots') -Recurse }
+if (Test-Path $shots) {
+  $dst = Join-Path $OutDir 'shots'
+  New-Item -ItemType Directory -Path $dst -Force | Out-Null
+  # 只带 README 引用到的截图，测试过程产出的 e2e-*.png 不进包
+  Get-ChildItem $shots -File -Filter *.png | Where-Object { $_.Name -notlike 'e2e-*' } |
+    ForEach-Object { Copy-Item $_.FullName $dst }
+}
 Say "index.html / assets / src / README.md / shots"
 
 Write-Host "== 3. 生成图标 ==" -ForegroundColor Cyan
