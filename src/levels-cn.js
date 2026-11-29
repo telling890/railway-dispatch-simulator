@@ -32,25 +32,29 @@
       var trunk = cursorY + above * FG + FG;
       var stIdEarly = o.id + '_' + fd.key;
       var plats = [], no = 0, i;
-      // 真实编号：正线 I / II；上行侧 4、6、8…；下行侧 3、5、7…
-      var upN = 0, dnN = 0;
+      /* 真实编号：股道从最外侧往中间 1、2、3…，正线在中间（不占号），
+         中间以下继续 正线上数+2 起。站台两两成岛，最外侧是侧式站台。 */
       for (i = above; i >= 1; i--) {
-        no++; upN++;
+        no++;
+        var outer = (i === above);                       // 最外一条 = 侧式站台
         plats.push({
           no: no, y: trunk - FG * i,
-          trackNo: String(4 + (upN - 1) * 2),
-          isd: fd.key + '-u' + Math.floor((above - i) / 2)
+          trackNo: String(above - i + 1),                // 上侧：1..above
+          isd: outer ? (fd.key + '-su') : (fd.key + '-u' + Math.floor((above - i - 1) / 2)),
+          side: outer
         });
       }
       for (i = 1; i <= below; i++) {
-        no++; dnN++;
+        no++;
+        var outer2 = (i === below);
         plats.push({
           no: no, y: trunk + FG * i,
-          trackNo: String(3 + (dnN - 1) * 2),
-          isd: fd.key + '-d' + Math.floor((i - 1) / 2)
+          trackNo: String(above + 1 + i),                // 下侧：above+2..
+          isd: outer2 ? (fd.key + '-sd') : (fd.key + '-d' + Math.floor((i - 1) / 2)),
+          side: outer2
         });
       }
-      // 站台号：同一座岛一个号
+      // 站台号：岛式两两一个号，侧式单独一个号
       var islMap = Object.create(null), islSeq = 0;
       plats.forEach(function (pl) {
         if (!(pl.isd in islMap)) islMap[pl.isd] = ++islSeq;
@@ -97,6 +101,7 @@
 
       stations.push({
         id: stId, name: o.name + ' · ' + L.fd.name, en: (o.en || '') + ' ' + (L.fd.en || ''),
+        thruLabel: ((L.fd.above || 0) + 1) + ' / ' + ((L.fd.above || 0) + 2),
         plate: o.plate || 'teal', platX: PLAT_X, rectW: RECT_W,
         plats: L.plats,
         bypass: { node: thruNode, y: L.trunk }

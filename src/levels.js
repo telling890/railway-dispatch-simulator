@@ -115,6 +115,7 @@
       var st = {
         id: sd.id, name: sd.name, en: sd.en, plate: sd.plate || 'teal',
         x: sd.platX, platX: sd.platX, rectW: sd.rectW || 160,
+        thruLabel: sd.thruLabel || null,
         platforms: [], bypassNode: null, bypassY: null, platsByNo: Object.create(null)
       };
       sd.plats.forEach(function (p) {

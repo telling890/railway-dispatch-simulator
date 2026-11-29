@@ -1005,7 +1005,7 @@
       // 通过线
       if (st.bypassNode) {
         var bn = this.lv.g.nodes[st.bypassNode];
-        me.drawText(ctx, '正线 I / II', bn.x, bn.y, {
+        me.drawText(ctx, '正线 ' + (st.bypassY !== null && st.thruLabel ? st.thruLabel : 'I / II'), bn.x, bn.y, {
           size: 10 * scale, weight: 700, color: 'rgba(110,220,240,.55)', spacing: 2
         });
       }
