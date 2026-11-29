@@ -28,28 +28,38 @@
 
 ---
 
-## 打包成独立文件夹（离线分发）
+## 桌面版（独立 exe，不需要浏览器）
 
 ```powershell
 pwsh -File tools/pack.ps1
 ```
 
-会在桌面生成 **`铁路调度模拟器-独立版/`**（同名 `.zip` 也一并生成）：
+桌面会生成 **`铁路调度模拟器-独立版/`**（同名 `.zip` 一并生成），里面只有两个文件：
 
 ```
 铁路调度模拟器-独立版/
-├── 启动游戏.exe      ← 双击即玩（用默认浏览器打开游戏）
-├── 游戏说明.txt
-├── index.html
-├── assets/  src/  shots/  README.md
+├── 铁路调度模拟器.exe     ← 双击即玩（1.2 MB，游戏全在里面）
+└── 游戏说明.txt
 ```
 
-`启动游戏.exe` 是一个 20 KB 的 C# 启动器（`tools/launcher.cs`），只做三件事：
-找到同目录的 `index.html` → 用默认浏览器打开 → 打不开就退回显式调用 Edge/Chrome。
-它不带任何运行库、不联网、不写注册表。支持 `--check`（校验文件是否齐全）和 `--where`（打印地址）。
+**它不是一个"打开网页"的启动器。** 整个游戏——样式表 + 10 个 js 模块——在打包时
+内联成一份 236 KB 的 HTML，作为嵌入式资源编译进 exe；运行时 exe 自己起一个
+只监听 `127.0.0.1` 的 HTTP 服务，用一个 **WinForms + WebView2 的原生窗口**加载它：
 
-> 没有代码签名证书，所以首次运行可能弹「Windows 已保护你的电脑」——
-> 点「更多信息」→「仍要运行」即可。不想看到这个提示就直接双击 `index.html`。
+- 窗口标题、任务栏图标、进程名都是「铁路调度模拟器」，**不是浏览器标签页**，没有地址栏
+- 不需要 `index.html`，也不需要 `src/`、`assets/`——把 exe 单独拷到任何 Windows 10/11 上都能跑
+- 端口固定（47311 起），所以 `localStorage` 里的最高分能跨次留存
+- WebView2 不可用时自动退回 Edge 的 `--app` 独立窗口（同样无地址栏无标签页）
+- 不写注册表、不联网；WebView2 的 profile 在 `%LOCALAPPDATA%\RailDispatchSimulator\`
+
+自带两个自检参数（打包脚本会自动跑）：
+
+```powershell
+.\铁路调度模拟器.exe --check      # 校验内置资源 + 端口，退出码 0/3
+.\铁路调度模拟器.exe --selftest   # 真开一次窗口，在页面里执行 JS 确认游戏初始化
+```
+
+> 没有代码签名证书，首次运行可能弹「Windows 已保护你的电脑」→ 点「更多信息」→「仍要运行」。
 
 ---
 
@@ -231,6 +241,7 @@ src/levels-more.js  其余关卡：教程 / 昆明北 / 昆明 / 昆明南 / 成
 src/sim.js          仿真核心：列车状态机、进路联锁、停站、计分、自动进路、可接合同
 src/render.js       Canvas 2D 渲染：轨枕、光晕轨道、信号机、列车、标签、聚光灯
 src/tutorial.js     分步新手引导引擎 + 10 步脚本
+tools/app.cs        桌面版外壳：WinForms 窗口 + WebView2 + 内置 HTTP 服务
 src/build.js        自由铺轨：网格建模、预算、开工校验、按自建站场生成关卡
 src/ui.js           HUD / 列车列表 / 菜单 / 结算
 src/main.js         输入、相机、主循环、关卡流程
@@ -261,7 +272,7 @@ node tools/test-auto.js        # 自动进路：购买 / 扣费 / 停用 / 删�
 node tools/test-contract.js    # 可接合同：报价 → 接单 → 结算奖金 → 拒单
 node tools/test-build.js       # 自建站场：铺轨 / 建站台 / 断线拒绝 / 开工 / 跑起来
 node tools/serve-debug.js      # 用 HTTP 起服务，抓 file:// 下看不到的真实错误栈
-pwsh tools/pack.ps1            # 打包成独立文件夹 + 生成启动游戏.exe
+pwsh tools/pack.ps1            # 打包成桌面版：内联资源 + 编译 铁路调度模拟器.exe
 node tools/test-live.js        # 真实时间（不 pump）跑一遍教程，查卡住
 node tools/test-tutorial.js    # 教程十步引导的端到端走查
 node tools/shots.js            # 批量截取界面

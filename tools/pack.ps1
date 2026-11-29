@@ -1,4 +1,4 @@
-# pack.ps1 — 把游戏打包成一个独立文件夹（内含 启动游戏.exe）
+# pack.ps1 — 打包成独立文件夹：单个 exe（内置游戏，不需要任何 html / 浏览器标签页）
 # 用法: pwsh -File tools/pack.ps1 [-OutDir <目录>]
 param(
   [string]$OutDir = (Join-Path ([Environment]::GetFolderPath('Desktop')) '铁路调度模拟器-独立版')
@@ -6,71 +6,98 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$exeName = '启动游戏.exe'
-
+$build = Join-Path $PSScriptRoot 'build'
+$exeName = '铁路调度模拟器.exe'
 function Say($m) { Write-Host "  $m" }
 
-Write-Host "== 1. 准备目录 ==" -ForegroundColor Cyan
-if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
-New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-Say "输出: $OutDir"
+New-Item -ItemType Directory -Path $build -Force | Out-Null
 
-Write-Host "== 2. 拷贝游戏文件 ==" -ForegroundColor Cyan
-Copy-Item (Join-Path $root 'index.html') $OutDir
-foreach ($d in @('assets', 'src')) {
-  Copy-Item (Join-Path $root $d) (Join-Path $OutDir $d) -Recurse
-}
-# 文档与截图（README 里引用了 shots/）
-foreach ($f in @('README.md')) {
-  $p = Join-Path $root $f
-  if (Test-Path $p) { Copy-Item $p $OutDir }
-}
-$shots = Join-Path $root 'shots'
-if (Test-Path $shots) {
-  $dst = Join-Path $OutDir 'shots'
-  New-Item -ItemType Directory -Path $dst -Force | Out-Null
-  # 只带 README 引用到的截图，测试过程产出的 e2e-*.png 不进包
-  Get-ChildItem $shots -File -Filter *.png | Where-Object { $_.Name -notlike 'e2e-*' } |
-    ForEach-Object { Copy-Item $_.FullName $dst }
-}
-Say "index.html / assets / src / README.md / shots"
+# ---------------------------------------------------------------- 1. 内联成单文件 html
+Write-Host "== 1. 内联游戏资源 ==" -ForegroundColor Cyan
+& python (Join-Path $PSScriptRoot 'inline-html.py')
+if ($LASTEXITCODE -ne 0) { throw 'inline-html.py 失败' }
+$gameHtml = Join-Path $build 'game.html'
+Say ("game.html {0} KB" -f [math]::Round((Get-Item $gameHtml).Length / 1KB, 1))
 
-Write-Host "== 3. 生成图标 ==" -ForegroundColor Cyan
-$icon = Join-Path $root 'tools\build\icon.ico'
-New-Item -ItemType Directory -Path (Join-Path $root 'tools\build') -Force | Out-Null
-$py = (Get-Command python -ErrorAction SilentlyContinue)
-if ($py) {
-  try { & python (Join-Path $root 'tools\make-icon.py') | Out-Null } catch { Write-Warning "图标生成失败，将使用默认图标" }
-} else { Write-Warning "未找到 python，跳过自定义图标" }
+# ---------------------------------------------------------------- 2. 图标
+Write-Host "== 2. 图标 ==" -ForegroundColor Cyan
+$icon = Join-Path $build 'icon.ico'
+try { & python (Join-Path $PSScriptRoot 'make-icon.py') | Out-Null } catch { Write-Warning '图标生成失败，使用默认图标' }
+Say $(if (Test-Path $icon) { 'icon.ico 就绪' } else { '无自定义图标' })
 
-Write-Host "== 4. 编译启动器 ==" -ForegroundColor Cyan
+# ---------------------------------------------------------------- 3. WebView2 SDK（带缓存）
+Write-Host "== 3. WebView2 SDK ==" -ForegroundColor Cyan
+$sdkRoot = Join-Path $build 'wv2'
+$need = -not (Test-Path (Join-Path $sdkRoot 'Microsoft.Web.WebView2.Core.dll'))
+if ($need) {
+  $ver = (Invoke-RestMethod 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/index.json' -TimeoutSec 40).versions |
+         Where-Object { $_ -notmatch '-' } | Select-Object -Last 1
+  $url = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$ver/microsoft.web.webview2.$ver.nupkg"
+  $nupkg = Join-Path $build 'wv2.nupkg'
+  Say "下载 WebView2 SDK $ver ..."
+  Invoke-WebRequest -Uri $url -OutFile $nupkg -TimeoutSec 300 -UseBasicParsing
+  $ex = Join-Path $build 'wv2raw'
+  if (Test-Path $ex) { Remove-Item -Recurse -Force $ex }
+  Expand-Archive -Path $nupkg -DestinationPath $ex -Force
+  Remove-Item -Force $nupkg
+  New-Item -ItemType Directory -Path $sdkRoot -Force | Out-Null
+  Copy-Item (Join-Path $ex 'lib\net462\Microsoft.Web.WebView2.Core.dll') $sdkRoot
+  Copy-Item (Join-Path $ex 'lib\net462\Microsoft.Web.WebView2.WinForms.dll') $sdkRoot
+  Copy-Item (Join-Path $ex 'runtimes\win-x64\native\WebView2Loader.dll') $sdkRoot
+  Remove-Item -Recurse -Force $ex
+  Say '已缓存到 tools/build/wv2'
+} else { Say '使用已缓存的 SDK' }
+
+$core = Join-Path $sdkRoot 'Microsoft.Web.WebView2.Core.dll'
+$wf   = Join-Path $sdkRoot 'Microsoft.Web.WebView2.WinForms.dll'
+$load = Join-Path $sdkRoot 'WebView2Loader.dll'
+
+# ---------------------------------------------------------------- 4. 编译
+Write-Host "== 4. 编译桌面程序 ==" -ForegroundColor Cyan
 $csc = @(
   (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'),
   (Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe')
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $csc) { throw '找不到 csc.exe（需要 .NET Framework 4.x）' }
 
-$exePath = Join-Path $OutDir $exeName
-$cscArgs = @('/target:winexe', '/nologo', '/optimize+', "/out:$exePath")
-if (Test-Path $icon) { $cscArgs += "/win32icon:$icon" }
-$cscArgs += (Join-Path $root 'tools\launcher.cs')
-& $csc @cscArgs
-if ($LASTEXITCODE -ne 0) { throw "编译失败 (exit $LASTEXITCODE)" }
-Say "$exeName  $([math]::Round((Get-Item $exePath).Length / 1KB, 1)) KB"
+$exePath = Join-Path $build $exeName
+if (Test-Path $exePath) { Remove-Item -Force $exePath }
+& $csc @(
+  '/nologo', '/target:winexe', '/optimize+',
+  "/out:$exePath",
+  "/win32icon:$icon",
+  "/r:$core", "/r:$wf",
+  '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Core.dll',
+  "/res:$gameHtml,game.html",
+  "/res:$load,v2loader.dll",
+  "/res:$core,wv2core.dll",
+  "/res:$wf,wv2winforms.dll",
+  (Join-Path $PSScriptRoot 'app.cs')
+) 2>&1 | ForEach-Object { if ($_ -match 'error|错误') { Write-Host $_ -ForegroundColor Red } }
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exePath)) { throw "编译失败 (exit $LASTEXITCODE)" }
+Say ("$exeName  {0} KB" -f [math]::Round((Get-Item $exePath).Length / 1KB, 1))
 
-Write-Host "== 5. 写说明 ==" -ForegroundColor Cyan
+# ---------------------------------------------------------------- 5. 组装文件夹
+Write-Host "== 5. 组装 ==" -ForegroundColor Cyan
+if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
+New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+Copy-Item $exePath (Join-Path $OutDir $exeName)
+Say "输出: $OutDir"
+
 $readme = @'
 铁路调度模拟器 · Rail Dispatch Simulator
 ========================================
 
 【怎么开始】
-  双击「启动游戏.exe」——会用你的默认浏览器打开游戏。
-  如果浏览器没反应，直接双击 index.html 也一样。
+  双击「铁路调度模拟器.exe」。
+  —— 它自己就是一个游戏窗口，不需要打开浏览器、不需要任何 html 文件。
 
-  ⚠ 第一次运行如果弹出「Windows 已保护你的电脑」：
+  整个游戏（样式 + 全部逻辑）都编译在这个 exe 里面了，
+  拷到任何一台 Windows 10/11 上双击就能玩，不联网。
+
+  ⚠ 第一次运行可能出现「Windows 已保护你的电脑」：
      点「更多信息」→「仍要运行」。
-     这是所有没有代码签名证书的 exe 都会有的提示，不是病毒。
-     介意的话可以不用 exe，直接双击 index.html。
+     这是所有没有购买代码签名证书的 exe 都会有的提示，不是病毒。
 
 【这游戏在玩什么】
   你是车站唯一的调度员。列车开到信号机前会停下来等你，
@@ -87,38 +114,52 @@ $readme = @'
   6. 三次调度失误 = 本关失败；全部办结后按总收益评 1–3 星。
 
 【有什么内容】
-  11 条线路 / 13 座站场，含昆明、昆明北、昆明南、北京、柏林、东京，
+  11 条线路 / 13 座站场 / 199 趟车，含昆明、昆明北、昆明南、北京、柏林、东京，
   一条三站串联的「成昆通道」，以及最后一关「自建站场」
   （自己铺轨、自己建站台，开工后按你的站场生成时刻表）。
   第一次进游戏会走 10 步新手引导。
 
-【文件说明】
-  启动游戏.exe    启动器（只是帮你打开 index.html）
-  index.html      游戏入口
-  src\            全部游戏逻辑（纯本地，不联网、无依赖）
-  assets\         样式表
-  shots\          截图
-  README.md       完整设计文档（机制、算法、测试）
+【快捷键】
+  空格     暂停 / 继续
+  1 2 3 4  ×1 / ×3 / ×10 / ×25
+  L        列车列表
+  A        自动进路
+  F        复位视角
+  滚轮     缩放        拖拽  平移
 
-【运行环境】
-  任意现代浏览器（Edge / Chrome / Firefox / Safari）。
-  纯静态前端，不需要安装，不需要网络。
+【存档在哪】
+  %LOCALAPPDATA%\RailDispatchSimulator\
+  最高分和设置存在这里；想清空进度就删掉这个文件夹。
+
+【技术说明】
+  程序用系统自带的 .NET Framework 4.x 运行，界面用 WebView2 渲染。
+  Windows 10/11 默认都带这两个组件；万一 WebView2 不可用，
+  会自动改用 Edge 的独立应用窗口打开，同样没有地址栏和标签页。
+  不写注册表、不联网、不需要安装。
 '@
 $txt = Join-Path $OutDir '游戏说明.txt'
 [System.IO.File]::WriteAllText($txt, $readme.Replace("`r`n", "`n").Replace("`n", "`r`n"), (New-Object System.Text.UTF8Encoding $true))
-Say "游戏说明.txt"
+Say '游戏说明.txt'
 
+# ---------------------------------------------------------------- 6. 校验
 Write-Host "== 6. 校验 ==" -ForegroundColor Cyan
-$sum = (Get-ChildItem $OutDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
-$files = (Get-ChildItem $OutDir -Recurse -File | Measure-Object).Count
-Say ("{0} 个文件, {1} MB" -f $files, [math]::Round($sum / 1MB, 2))
-$chk = & $exePath --check 2>&1
-Say "启动器自检: $chk"
+$p = Start-Process -FilePath (Join-Path $OutDir $exeName) -ArgumentList '--check' -Wait -PassThru
+if ($p.ExitCode -ne 0) { throw "自检失败 (exit $($p.ExitCode))" }
+Say '内置资源 + 本地服务 自检通过'
 
+$log = Join-Path $env:TEMP 'raildispatch-selftest.txt'
+Remove-Item $log -ErrorAction SilentlyContinue
+$p2 = Start-Process -FilePath (Join-Path $OutDir $exeName) -ArgumentList '--selftest' -Wait -PassThru
+if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ForEach-Object { Say $_ } }
+if ($p2.ExitCode -ne 0) { Write-Warning "窗口自检退出码 $($p2.ExitCode)" } else { Say '桌面窗口加载游戏 自检通过' }
+
+# ---------------------------------------------------------------- 7. zip
 Write-Host "== 7. 打 zip ==" -ForegroundColor Cyan
 $zip = "$OutDir.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $OutDir '*') -DestinationPath $zip -CompressionLevel Optimal
-Say ("zip: $zip  {0} MB" -f [math]::Round((Get-Item $zip).Length / 1MB, 2))
+$sum = (Get-ChildItem $OutDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+Say ("{0} 个文件, {1} MB" -f (Get-ChildItem $OutDir -Recurse -File | Measure-Object).Count, [math]::Round($sum / 1MB, 2))
+Say ("zip: {0}  {1} MB" -f $zip, [math]::Round((Get-Item $zip).Length / 1MB, 2))
 
 Write-Host "`n完成 ✅  $OutDir" -ForegroundColor Green
