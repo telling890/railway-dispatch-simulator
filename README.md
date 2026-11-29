@@ -5,6 +5,8 @@
 
 > 灵感来自视频里那句「堪比教材的铁路调度模拟器」：把真实的联锁逻辑做成能亲手操作的玩具。
 
+### 🎮 [在线试玩 → telling890.github.io/railway-dispatch-simulator](https://telling890.github.io/railway-dispatch-simulator/)
+
 ![中央站：两座站场、六个站台与通过线](shots/l2.png)
 
 ---
