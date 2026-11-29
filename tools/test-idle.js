@@ -5,7 +5,7 @@ for(const f of ['src/util.js','src/graph.js','src/levels.js', 'src/levels-more.j
   vm.runInThisContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),{filename:f});
 const TD=global.TD;
 for(let i=0;i<TD.LEVELS.length;i++){
-  const lv=TD.buildLevel(i); const sim=new TD.Sim(lv);
+  const lv=TD.buildLevel(i); if(lv.build){continue;} const sim=new TD.Sim(lv);
   sim.paused=false; sim.speedMul=1;
   let guard=0;
   while(sim.state==='running' && sim.t<1400 && guard++<40000) sim.update(0.1);

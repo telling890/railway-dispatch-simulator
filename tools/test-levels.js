@@ -14,6 +14,7 @@ let bad = 0;
 
 for (let i = 0; i < TD.LEVELS.length; i++) {
   const lv = TD.buildLevel(i);
+  if (lv.build) { console.log(`\n=== L${lv.idx} ${lv.name} (${lv.id}) — 自建关，跳过拓扑检查 ===`); continue; }
   console.log(`\n=== L${lv.idx} ${lv.name} (${lv.id}) ===`);
   console.log(`节点 ${Object.keys(lv.g.nodes).length}  区段 ${Object.keys(lv.g.edges).length}  列车 ${lv.trains.length}`);
 

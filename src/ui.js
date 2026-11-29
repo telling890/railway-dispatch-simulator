@@ -288,6 +288,42 @@
       h.style.top = Math.max(8, y) + 'px';
     },
 
+    /* ---------------------------- 自建站场 ---------------------------- */
+    enterBuild: function (B) {
+      $('buildbar').classList.remove('hidden');
+      document.body.classList.add('build-mode');
+      this.setBuildTool(B.tool);
+      this.updateBuild(B);
+      this.buildMsg(B);
+    },
+
+    exitBuild: function () {
+      $('buildbar').classList.add('hidden');
+      document.body.classList.remove('build-mode');
+    },
+
+    setBuildTool: function (tool) {
+      var bs = document.querySelectorAll('.bb-tool');
+      for (var i = 0; i < bs.length; i++) {
+        bs[i].classList.toggle('on', bs[i].getAttribute('data-tool') === tool);
+      }
+    },
+
+    updateBuild: function (B) {
+      if (!B) return;
+      $('bbMoney').textContent = U.fmtNum(B.money);
+      $('bbPlats').textContent = String(B.platforms().length);
+    },
+
+    buildMsg: function (B) {
+      var el = $('bbMsg');
+      if (!el) return;
+      var v = B.validate();
+      el.textContent = (B.msg ? B.msg + '　·　' : '') + (v.ok ? '可以开工' : v.msg);
+      el.className = 'bb-msg' + (v.ok ? ' ok' : ' bad');
+      TD.UI.updateBuild(B);
+    },
+
     /* ---------------------------- 可接合同 ---------------------------- */
     renderOffers: function (sim) {
       var box = $('offerBox'), list = $('offerList');
@@ -305,8 +341,16 @@
       if (sig === this._offSig) return;
       this._offSig = sig;
 
+      var act = sim.activeContracts ? sim.activeContracts() : 0;
+      var cap = sim.maxContracts || 3;
+      var sub = $('ofSub');
+      if (sub) {
+        sub.textContent = '在办 ' + act + '/' + cap + (act >= cap ? '（已满）' : '');
+        sub.style.color = act >= cap ? 'var(--bad)' : '';
+      }
+      var full = act >= cap;
+
       list.innerHTML = '';
-      var self = this;
       offs.forEach(function (o) {
         var d = o.def;
         var st = sim.lv.stMap[d.stops[0].st];
@@ -323,7 +367,7 @@
           '<div style="text-align:right">' +
             '<div class="on-m">¥' + U.fmtNum(d.reward) + '</div>' +
           '</div>' +
-          '<button class="yes">接</button><button class="no">拒</button>';
+          '<button class="yes"' + (full ? ' disabled style="opacity:.4;cursor:not-allowed"' : '') + '>接</button><button class="no">拒</button>';
         row.querySelector('.yes').addEventListener('click', function () {
           TD.UI.hooks.onOfferAccept && TD.UI.hooks.onOfferAccept(o.id);
         });
@@ -476,6 +520,7 @@
         '<div class="rrow"><span class="rk">准点服务</span><span class="rv good">' + sim.onTime + '</span></div>' +
         '<div class="rrow"><span class="rk">晚点</span><span class="rv ' + (sim.lateCount ? 'bad' : '') + '">' + sim.lateCount + '</span></div>' +
         '<div class="rrow"><span class="rk">完成合同</span><span class="rv ' + (sim.contractsDone ? 'good' : '') + '">' + sim.contractsDone + '</span></div>' +
+        '<div class="rrow"><span class="rk">合同违约金</span><span class="rv ' + (sim.contractBreach ? 'bad' : '') + '">' + (sim.contractBreach ? '-' + U.fmtNum(sim.contractBreach) : '0') + '</span></div>' +
         '<div class="rrow"><span class="rk">站台变更</span><span class="rv">' + sim.altCount + '</span></div>' +
         '<div class="rrow"><span class="rk">调度失误</span><span class="rv ' + (sim.strikes ? 'bad' : '') + '">' + sim.strikes + '</span></div>' +
         '<div class="rrow"><span class="rk">三星目标</span><span class="rv">' + U.fmtNum(sim.lv.targets[2]) + '</span></div>';

@@ -110,7 +110,7 @@ async function main() {
     ok(s === 'screen-levels', '进入选关', s);
 
     const cards = await evalJS(ws, `document.querySelectorAll('.lcard').length`);
-    ok(cards === 9, '九个关卡卡片', String(cards));
+    ok(cards === 11, '十一个关卡卡片', String(cards));
 
     console.log('== 2. 进入第一关 ==');
     await evalJS(ws, `document.querySelectorAll('.lcard')[2].click()`);

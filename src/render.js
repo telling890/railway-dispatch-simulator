@@ -118,6 +118,18 @@
 
     this.drawBackground(ctx);
 
+    if (TD.Build && TD.Build.active) {
+      var cam2 = this.cam;
+      ctx.save();
+      ctx.translate(this.w / 2, this.h / 2);
+      ctx.scale(cam2.scale, cam2.scale);
+      ctx.translate(-cam2.x, -cam2.y);
+      TD.Build.draw(ctx, this);
+      ctx.restore();
+      this.drawVignette(ctx);
+      return;
+    }
+
     if (!this.lv || !sim) return;
 
     // 世界变换

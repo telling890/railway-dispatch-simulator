@@ -72,6 +72,15 @@
     App.metas = [];
     for (var i = 0; i < TD.LEVELS.length; i++) {
       var lv = getLevel(i);
+      if (lv.build) {
+        App.metas.push({
+          id: lv.id, idx: lv.idx, name: lv.name, en: lv.en, desc: lv.desc,
+          chapter: lv.chapter || '', tut: false, build: true,
+          count: lv.build.trains, plats: '自选',
+          dur: lv.build.trains * 17 + 60
+        });
+        continue;
+      }
       var plats = 0;
       lv.stations.forEach(function (s) { plats += s.platforms.length; });
       var lastDue = 0;
@@ -103,8 +112,10 @@
   /** 菜单背景：一张静态站场图 */
   function showMenuBg() {
     if (!App.menuSim) {
-      var lv = getLevel(TD.LEVELS.length - 1);
-      App.menuSim = new TD.Sim(lv);
+      // 菜单背景用最后一张"固定站场"图（跳过自建关，它没有图）
+      var idx = TD.LEVELS.length - 1;
+      while (idx > 0 && getLevel(idx).build) idx--;
+      App.menuSim = new TD.Sim(getLevel(idx));
       App.menuSim.paused = true;
     }
     App.renderer.setLevel(App.menuSim.lv);
@@ -136,6 +147,21 @@
     });
     on('btnList', function () { TD.UI.togglePanel(); });
     on('btnAuto', function () { if (TD.App.sim) TD.UI.toggleAuto(); });
+
+    // 自建站场工具条
+    var tools = document.querySelectorAll('.bb-tool');
+    for (var ti = 0; ti < tools.length; ti++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          if (!TD.Build.active) return;
+          TD.Build.tool = btn.getAttribute('data-tool');
+          TD.UI.setBuildTool(TD.Build.tool);
+          TD.Sound.click();
+        });
+      })(tools[ti]);
+    }
+    on('bbStart', function () { if (TD.Build.active) TD.Build.confirm(); });
+    on('bbExit', function () { if (TD.Build.active) { TD.Build.stop(); quitToLevels(); } });
   }
 
   function on(id, fn) { var e = $(id); if (e) e.addEventListener('click', fn); }
@@ -149,12 +175,32 @@
     var ba = $('btnAuto'); if (ba) ba.classList.remove('on');
     App.levelIdx = i;
     App.lv = getLevel(i);
-    App.sim = new TD.Sim(App.lv);
-    App.sim.paused = true;
-    App.renderer.setLevel(App.lv);
     App.renderer.preview = null;
     App.renderer.hover = null;
     App.playing = false;
+
+    // 自建关：直接进建造模式（还没有轨道图，不能先建 Sim）
+    if (App.lv.build) {
+      TD.UI.hideScreens();
+      App.sim = null;
+      App.screen = 'build';
+      var sp = App.lv.build;
+      var cell = sp.cell;
+      App.renderer.setLevel({
+        bounds: {
+          x0: -cell * 1.8, y0: -cell * 0.9,
+          x1: sp.cols * cell + cell * 1.8, y1: (sp.rows - 1) * cell + cell * 0.9
+        },
+        g: TD.makeGraph(), stations: [], inbounds: [], exits: []
+      });
+      TD.UI.el.lvName.textContent = App.lv.name;
+      TD.Build.start(App.lv, function (built) { onBuildDone(built); });
+      return;
+    }
+
+    App.sim = new TD.Sim(App.lv);
+    App.sim.paused = true;
+    App.renderer.setLevel(App.lv);
     App.screen = 'intro';
     TD.UI.setLevel(App.lv);
     var go = $('btnGo');
@@ -162,6 +208,18 @@
     TD.UI.showIntro(App.lv, App.metas[i]);
     TD.UI.update(App.sim, U.now(), true);
     TD.UI.setSpeed(1, true);
+  }
+
+  /** 自建完成 → 按自建站场开局 */
+  function onBuildDone(lv) {
+    App.lv = lv;
+    App.sim = new TD.Sim(lv);
+    App.sim.money = lv.startMoney || 0;
+    App.renderer.setLevel(lv);
+    TD.UI.setLevel(lv);
+    App.sim.paused = true;
+    startPlay();
+    if (lv.startMoney) TD.UI.toast('省下的预算折算启动资金 +¥' + U.fmtNum(lv.startMoney), 'gold', '开工');
   }
 
   function startPlay() {
@@ -558,6 +616,12 @@
   }
 
   function handleClick(sx, sy, pk) {
+    if (TD.Build && TD.Build.active) {
+      var wb = App.renderer.cam.toWorld(sx, sy);
+      var cb = TD.Build.cellAt(wb.x, wb.y);
+      if (cb) TD.Build.apply(cb.cx, cb.cy);
+      return;
+    }
     if (!App.sim || App.screen !== 'playing') return;
     if (!pk) pk = pick(sx, sy);
     if (!pk) { App.sim.sel = null; return; }
@@ -580,6 +644,12 @@
      悬停
      ============================================================ */
   function updateHover(sx, sy) {
+    if (TD.Build && TD.Build.active) {
+      var wb = App.renderer.cam.toWorld(sx, sy);
+      TD.Build.hover = TD.Build.cellAt(wb.x, wb.y);
+      $('cv').style.cursor = TD.Build.hover ? 'pointer' : 'crosshair';
+      return;
+    }
     if (!App.sim || App.screen !== 'playing') {
       App.renderer.hover = null;
       TD.UI.showHover(null);
@@ -699,6 +769,9 @@
           break;
         case 'offerExpire':
           TD.UI.toast('合同过期：' + d.name, 'warn');
+          break;
+        case 'contractFull':
+          TD.UI.toast('在办合同已达上限，先把手上的跑完', 'warn');
           break;
       }
     }

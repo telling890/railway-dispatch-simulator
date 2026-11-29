@@ -136,7 +136,8 @@
           if (!sq) return;
           var L = g.seqLen(sq);
           // 守卫：进路若明显绕行，说明咽喉之间被意外连通
-          if (L > 1400) console.warn('[level] 进路疑似绕行', ib.id, '→P' + pl.no, L.toFixed(0));
+          var span = (cfg.bounds ? (cfg.bounds.x1 - cfg.bounds.x0) : 1200);
+          if (L > Math.max(1400, span * 0.92)) console.warn('[level] 进路疑似绕行', ib.id, '→P' + pl.no, L.toFixed(0));
           list.push(pl.no);
         });
         if (st.bypassNode && g.path(ib.node, st.bypassNode)) list.push(0);
@@ -214,7 +215,7 @@
         lv.offers.push({
           key: 'off' + (i + 1),
           at: at,
-          offerAt: at - 28,
+          offerAt: at - 70,
           cls: cls,
           cars: cls === 'IC' ? 4 : 3,
           reward: reward[cls] || 500,

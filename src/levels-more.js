@@ -207,11 +207,97 @@
   }
 
   /* ============================================================
+     成昆通道 —— 三站串联（昆明 → 广通北 → 大理）
+     ============================================================ */
+  function buildCorridor() {
+    // 站台定义（干线统一 y=300）
+    var S = [
+      { id: 'kun', name: '昆明', en: 'KUNMING', plate: 'tan', platX: 320, rectW: 150,
+        plats: [{ no: 1, y: 200 }, { no: 2, y: 300 }, { no: 3, y: 400 }] },
+      { id: 'gt', name: '广通北', en: 'GUANGTONG N', plate: 'teal', platX: 960, rectW: 150,
+        plats: [{ no: 1, y: 100 }, { no: 2, y: 200 }, { no: 3, y: 300 },
+                { no: 4, y: 400 }, { no: 5, y: 500 }] },
+      { id: 'dl', name: '大理', en: 'DALI', plate: 'tan', platX: 1620, rectW: 150,
+        plats: [{ no: 1, y: 200 }, { no: 2, y: 300 }, { no: 3, y: 400 }] }
+    ];
+    var trunkY = 300, slope = 0.45;
+
+    // 咽喉按站台自动生成
+    function throatFor(st, dir, startNode, pfx) {
+      var rest = st.plats.filter(function (p) { return p.y !== trunkY; })
+        .sort(function (a, b) { return Math.abs(b.y - trunkY) - Math.abs(a.y - trunkY); });
+      var straight = st.plats.filter(function (p) { return p.y === trunkY; })[0];
+      var n = rest.length, step = dir > 0 ? 50 : -50;
+      var base = dir > 0
+        ? st.platX - st.rectW / 2 - 40 - (n - 1) * 50
+        : st.platX + st.rectW / 2 + 40 + (n - 1) * 50;
+      return {
+        p: pfx, st: st.id, trunkY: trunkY, startNode: startNode, dir: dir, slope: slope,
+        baseLandX: base, step: step,
+        targets: rest.map(function (p) { return p.no; }),
+        straight: straight ? straight.no : null
+      };
+    }
+
+    var link1 = 'LNK1', link2 = 'LNK2';
+    var throats = [];
+    throats.push(throatFor(S[0], 1, 'I0', 'KW'));
+    throats.push(throatFor(S[0], -1, link1, 'KE'));
+    throats.push(throatFor(S[1], 1, link1, 'GW'));
+    throats.push(throatFor(S[1], -1, link2, 'GE'));
+    throats.push(throatFor(S[2], 1, link2, 'DW'));
+    throats.push(throatFor(S[2], -1, 'X0', 'DE'));
+
+    var plan = [];
+    // [at, 昆明台(0=不停), 广通台北, 大理台]
+    var defs = [
+      [2, 2, 3, 2], [26, 2, 3, 2], [50, 1, 2, 1], [74, 3, 4, 3],
+      [98, 2, 3, 2], [122, 1, 2, 1], [146, 3, 5, 3], [170, 2, 4, 2],
+      [194, 1, 2, 3], [218, 3, 3, 1], [242, 2, 5, 2], [266, 1, 3, 3]
+    ];
+    var nn = { Com: 0, Reg: 0, IC: 0 };
+    defs.forEach(function (d, i) {
+      var cls = (i % 4 === 3) ? 'IC' : (i % 3 === 2 ? 'Reg' : 'Com');
+      nn[cls]++;
+      var stops = [];
+      if (d[1]) stops.push({ st: 'kun', plat: d[1] });
+      if (d[2]) stops.push({ st: 'gt', plat: d[2] });
+      if (d[3]) stops.push({ st: 'dl', plat: d[3] });
+      plan.push({
+        at: d[0], cls: cls, cars: cls === 'IC' ? 4 : 3, from: 'w',
+        id: cls + (cls === 'IC' ? '5' : cls === 'Reg' ? '3' : '6') + TD.U.pad2(nn[cls] * 4 + 6),
+        stops: stops
+      });
+    });
+
+    return makeLevel({
+      id: 'corr', idx: 7, chapter: '第三章 · 高难',
+      name: '成昆通道', en: 'CHENGKUN CORRIDOR',
+      clock0: 9 * 3600 + 20 * 60, slack: 16, extraOffers: 3,
+      targets: [8200, 10800, 12800],
+      desc: '三座车站串成一条通道：昆明 → 广通北 → 大理。每趟车要在三个站各排一次进路，中间还夹着正线上的排队。',
+      hint: '一趟车要连排三次进路；先看它在哪几站停车，再决定先后。',
+
+      bounds: { x0: 60, y0: 40, x1: 1980, y1: 560 },
+      inbounds: [{ id: 'w', node: 'I0', sigX: 90, y: 300, x0: -560, label: '昆明方向', slotGap: 126 }],
+      exits: [{ id: 'e', node: 'X0', x: 1900, y: 300, x1: 1975, label: '大理方向' }],
+      extraNodes: [
+        { id: link1, x: 570, y: 300, kind: 'sw' },
+        { id: link2, x: 1385, y: 300, kind: 'sw' }
+      ],
+      links: [{ id: 'lk1', a: 'LNK1', b: 'LNK2' }],
+      stations: S,
+      throats: throats,
+      plan: plan
+    });
+  }
+
+  /* ============================================================
      柏林中央 —— 6 站台，四条线汇入两组咽喉
      ============================================================ */
   function buildBerlin() {
     return makeLevel({
-      id: 'ber', idx: 7, chapter: '第四章 · 国际',
+      id: 'ber', idx: 8, chapter: '第四章 · 国际',
       name: '柏林中央', en: 'BERLIN HAUPTBAHNHOF',
       clock0: 8 * 3600 + 5 * 60, slack: 15, extraOffers: 4, targets: [6200, 9200, 11400],
       desc: 'Berlin Hbf：南北向与东西向四条线在此交汇，上下两组咽喉各由两条线喂车。',
@@ -285,7 +371,7 @@
      ============================================================ */
   function buildTokyo() {
     return makeLevel({
-      id: 'tyo', idx: 8, chapter: '第四章 · 国际',
+      id: 'tyo', idx: 9, chapter: '第四章 · 国际',
       name: '东京', en: 'TOKYO',
       clock0: 7 * 3600 + 30 * 60, slack: 14, extraOffers: 5, targets: [7800, 11000, 14600],
       desc: '新干线三台、在来线五台，两组咽喉各管一头。车流密到几乎没有喘息——这是最后一关。',
@@ -339,11 +425,30 @@
     });
   }
 
+  /* ============================================================
+     自建站场 —— 自己铺轨、自己建站台
+     ============================================================ */
+  function buildSandbox() {
+    return {
+      id: 'sand', idx: 10, chapter: '第五章 · 自建',
+      name: '自建站场', en: 'CUSTOM YARD',
+      desc: '一张空白的调度台：自己铺轨、自己建站台，然后按自建站场跑车。',
+      hint: '站台够多才不堵；省下来的预算有一半会变成启动资金。',
+      clock0: 8 * 3600,
+      build: { cols: 14, rows: 9, cell: 78, budget: 4200, trains: 14,
+               inCy: [2, 6], outCy: 4, idx: 10 },
+      stations: [], trains: [],
+      targets: [0, 0, 0]
+    };
+  }
+
   TD.addLevel(0, buildTut);
   TD.addLevel(1, buildKunmingNorth);
   TD.addLevel(3, buildKunming);
   TD.addLevel(5, buildKunmingSouth);
-  TD.addLevel(7, buildBerlin);
-  TD.addLevel(8, buildTokyo);
+  TD.addLevel(7, buildCorridor);
+  TD.addLevel(8, buildBerlin);
+  TD.addLevel(9, buildTokyo);
+  TD.addLevel(10, buildSandbox);
 
 })(window);

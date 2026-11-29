@@ -459,3 +459,45 @@ body.menu-mode #topbar,body.menu-mode #bottombar,body.menu-mode #trainpanel{
 .ofrow button:hover{background:rgba(110,84,28,.95);color:#fff}
 .ofrow button.no{border-color:var(--line);background:rgba(20,30,44,.7);color:var(--dim)}
 .ofrow button.no:hover{background:rgba(40,30,30,.9);color:#ffb9c0;border-color:rgba(255,90,106,.5)}
+
+
+/* ============================================================
+   自建站场工具条
+   ============================================================ */
+#buildbar{
+  left:50%;bottom:24px;transform:translateX(-50%);width:min(760px,94vw);z-index:38;
+  background:linear-gradient(165deg,rgba(12,24,34,.97),rgba(8,14,22,.98));
+  border:1px solid rgba(76,201,240,.34);border-radius:4px;
+  box-shadow:0 18px 52px rgba(0,0,0,.66);padding:11px 14px 12px;
+}
+.bb-top{display:flex;align-items:center;gap:14px;margin-bottom:9px}
+.bb-title{font-size:12.5px;font-weight:800;letter-spacing:.20em;color:#d9f4ff}
+.bb-budget,.bb-plats{font-size:11px;color:var(--dim);letter-spacing:.06em}
+.bb-budget b{font-family:var(--mono);font-size:15px;color:var(--gold);font-weight:800}
+.bb-plats b{font-family:var(--mono);font-size:13px;color:var(--acc);font-weight:800}
+.bb-go{min-width:112px;height:30px;font-size:11.5px;letter-spacing:.16em;margin-left:auto;padding:0 16px}
+.bb-exit{background:none;border:none;color:var(--dim2);font-size:10.5px;letter-spacing:.10em;
+  cursor:pointer;font-family:var(--sans);padding:4px 2px}
+.bb-exit:hover{color:#9fb4c8;text-decoration:underline}
+.bb-tools{display:flex;gap:6px;margin-bottom:8px}
+.bb-tool{
+  flex:1 1 0;padding:7px 10px;font-size:11.5px;cursor:pointer;border-radius:2px;
+  background:rgba(20,36,54,.8);border:1px solid var(--line);color:#c3d5e8;
+  font-family:var(--sans);letter-spacing:.06em;transition:.12s;text-align:center;
+}
+.bb-tool span{font-family:var(--mono);font-size:9.5px;color:var(--dim2);margin-left:5px}
+.bb-tool:hover{border-color:rgba(76,201,240,.5);color:#e6f6ff}
+.bb-tool.on{background:rgba(16,52,64,.95);border-color:rgba(76,201,240,.7);color:#bfefff;
+  box-shadow:inset 0 0 0 1px rgba(76,201,240,.3)}
+.bb-tool.on span{color:#8fd8ee}
+.bb-msg{font-size:10.5px;line-height:1.6;color:var(--dim2);min-height:17px;letter-spacing:.03em}
+.bb-msg.ok{color:var(--acc)}
+.bb-msg.bad{color:var(--warn)}
+
+
+/* 建造模式：收起与建造无关的面板 */
+body.build-mode #bottombar,
+body.build-mode #trainpanel,
+body.build-mode #autopanel,
+body.build-mode #toasts{opacity:0;pointer-events:none}
+body.build-mode #cv{cursor:crosshair}

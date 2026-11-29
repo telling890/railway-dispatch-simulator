@@ -66,7 +66,7 @@
       <span class="tp-sub" id="tpSub">0 列在途</span>
     </div>
     <div class="tp-offers hidden" id="offerBox">
-      <div class="of-head"><span>可接合同</span><span class="of-sub">接不接由你</span></div>
+      <div class="of-head"><span>合同池</span><span class="of-sub" id="ofSub">在办 0/3</span></div>
       <div id="offerList"></div>
     </div>
     <div class="tp-body" id="tpBody"></div>
@@ -114,6 +114,23 @@
   <!-- ======================= 浮层：提示 / 悬停 ======================= -->
   <div id="toasts"></div>
   <div id="hovercard"></div>
+
+  <!-- ======================= 建造工具条 ======================= -->
+  <div id="buildbar" class="hud hidden">
+    <div class="bb-top">
+      <span class="bb-title">自建站场</span>
+      <span class="bb-budget">预算 <b id="bbMoney">0</b></span>
+      <span class="bb-plats">站台 <b id="bbPlats">0</b></span>
+      <button class="btn primary bb-go" id="bbStart">开 工</button>
+      <button class="bb-exit" id="bbExit">退出</button>
+    </div>
+    <div class="bb-tools">
+      <button class="bb-tool on" data-tool="track">铺轨 <span>¥90</span></button>
+      <button class="bb-tool" data-tool="plat">建站台 <span>¥650</span></button>
+      <button class="bb-tool" data-tool="erase">拆除 <span>+50%</span></button>
+    </div>
+    <div class="bb-msg" id="bbMsg">先铺轨，再在轨上建站台</div>
+  </div>
 
   <!-- ======================= 新手引导卡片 ======================= -->
   <div id="tutCard">
@@ -249,6 +266,7 @@
 <script src="src/sim.js"></script>
 <script src="src/render.js"></script>
 <script src="src/tutorial.js"></script>
+<script src="src/build.js"></script>
 <script src="src/ui.js"></script>
 <script src="src/main.js"></script>
 </body>

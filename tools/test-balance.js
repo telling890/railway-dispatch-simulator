@@ -7,6 +7,7 @@ const TD = global.TD;
 
 function play(li, react, sloppy, smart) {
   const lv = TD.buildLevel(li);
+  if (lv.build) return null;
   const sim = new TD.Sim(lv);
   sim.paused = false; sim.speedMul = 1;
   let acc = 0, maxSim = 1200;
@@ -54,6 +55,7 @@ for (let li = 0; li < TD.LEVELS.length; li++) {
     ['高手 0.5s', 0.5, 0.00, 1], ['普通 1.5s', 1.5, 0.15, 1], ['新手 2.6s', 2.6, 0.30, 0]
   ]) {
     const r = play(li, react, sloppy, smart);
+    if (!r) continue;
     rows.push({ lv: li + 1, label, ...r, tg: lv.targets });
   }
 }

@@ -9,6 +9,12 @@
   var CAR_LEN = 26, CAR_GAP = 1.4;
   TD.CAR_H = 16;
 
+  /** 每关在办合同上限 */
+  function cfgOfMaxContracts(lv) {
+    var n = (lv && lv.trains && lv.trains.length) || 12;
+    return Math.max(2, Math.min(4, Math.round(n / 6)));
+  }
+
   var CLASS_INFO = {
     Com: { label: '通勤', color: '#5fd8f5', base: 220 },
     Reg: { label: '地区', color: '#7ee08f', base: 300 },
@@ -57,6 +63,8 @@
     this._offeredKeys = Object.create(null);
     this.contractsDone = 0;
     this.contractMoney = 0;
+    this.contractBreach = 0;
+    this.maxContracts = cfgOfMaxContracts(lv);
     this._autoId = 0;
     this.spent = 0;           // 用于统计本关投入
 
@@ -506,7 +514,7 @@
         this._offeredKeys[d.key] = true;
         this.offers.push({
           id: ++this._offerSeq, key: d.key, def: d,
-          ttl: 46, state: 'open'
+          ttl: 60, state: 'open'
         });
         this.emit('offer', d);
       }
@@ -531,7 +539,21 @@
     return out;
   };
 
+  /** 在办合同（已接但还没送到） */
+  P.activeContracts = function () {
+    var n = 0;
+    for (var i = 0; i < this.trains.length; i++) {
+      var t = this.trains[i];
+      if (t.contract && !t.contract.done && t.st !== 'done') n++;
+    }
+    return n;
+  };
+
   P.acceptOffer = function (id) {
+    if (this.activeContracts() >= this.maxContracts) {
+      this.emit('contractFull', null);
+      return null;
+    }
     for (var i = 0; i < this.offers.length; i++) {
       var o = this.offers[i];
       if (o.id !== id || o.state !== 'open') continue;
@@ -759,6 +781,12 @@
         res.money += bonus;
         res.tag += ' · 合同 +' + bonus;
         this.contractMoney += bonus;
+      }
+      if (res.kind === 'severe') {
+        var pen = Math.round(t.contract.reward * 0.55);
+        res.money -= pen;
+        this.contractBreach += pen;
+        res.tag += ' · 违约 -' + pen;
       }
       t.contract.done = true;
       this.contractsDone++;
