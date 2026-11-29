@@ -227,10 +227,8 @@
       var dest = '—';
       if (mv && mv.kind === 'stop') {
         var st = sim.lv.stMap[mv.st];
-        var actP = (mv._plat !== undefined && mv._plat !== null) ? mv._plat : mv.plat;
-        var shown = (actP === 0 || actP === 'T') ? '通过' : (actP + ' 站台');
-        if (actP !== mv.plat) shown += '(改)';
-        dest = (st ? st.name : mv.st) + ' · ' + shown;
+        var rt = sim.routeText(mv);
+        dest = (st ? st.name : mv.st) + ' · ' + rt.text + (rt.changed ? '(改)' : '');
       } else if (mv && mv.exit) dest = '驶离线路';
       else if (mv) dest = '中转';
       if (row.dest.textContent !== dest) row.dest.textContent = dest;
@@ -291,21 +289,31 @@
     buildLevels: function (metas) {
       var grid = $('levelgrid');
       grid.innerHTML = '';
+      var lastChapter = null;
       metas.forEach(function (m, i) {
+        if (m.chapter && m.chapter !== lastChapter) {
+          lastChapter = m.chapter;
+          var ch = document.createElement('div');
+          ch.className = 'chapter';
+          ch.innerHTML = '<span>' + U.esc(m.chapter) + '</span>';
+          grid.appendChild(ch);
+        }
         var best = TD.UI.best[m.id] || 0;
         var card = document.createElement('div');
-        card.className = 'lcard';
+        card.className = 'lcard' + (m.tut ? ' tut' : '');
         var stars = '';
         for (var s = 0; s < 3; s++) stars += '<span style="opacity:' + (s < best ? 1 : .2) + '">★</span>';
         card.innerHTML =
-          '<div class="ln">LINE ' + U.pad2(m.idx) + '</div>' +
+          '<div class="ln">' + (m.tut ? 'TUTORIAL' : 'LINE ' + U.pad2(m.idx)) + '</div>' +
           '<div class="lt">' + U.esc(m.name) + '</div>' +
           '<div class="le">' + U.esc(m.en) + '</div>' +
           '<div class="ld">' + U.esc(m.desc) + '</div>' +
           '<div class="lmeta"><span>列车 <b>' + m.count + '</b></span>' +
           '<span>站台 <b>' + m.plats + '</b></span>' +
           '<span>时长 <b>' + Math.round(m.dur / 60) + '′</b></span></div>' +
-          '<div class="lbest">' + stars + '</div>';
+          '<div class="lbest">' + (m.tut
+            ? '<span style="color:var(--acc);opacity:.85">分步引导 · 约 2 分钟</span>'
+            : stars) + '</div>';
         card.addEventListener('click', function () {
           if (TD.UI.hooks.onPick) TD.UI.hooks.onPick(i);
         });
@@ -352,7 +360,7 @@
         '<div class="rrow"><span class="rk">三星目标</span><span class="rv">' + U.fmtNum(sim.lv.targets[2]) + '</span></div>';
 
       var next = $('btnResNext');
-      var isLast = sim.lv.idx >= TD.LEVEL_COUNT;
+      var isLast = sim.lv.idx >= TD.LEVELS.length;
       next.textContent = isLast ? '完成本次值班' : '进入下一线路';
       next.style.display = (won && !isLast) ? '' : 'none';
 

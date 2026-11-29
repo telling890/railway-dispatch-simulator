@@ -50,7 +50,8 @@
     var g = TD.makeGraph();
     var lv = {
       id: cfg.id, idx: cfg.idx, name: cfg.name, en: cfg.en,
-      desc: cfg.desc, hint: cfg.hint,
+      chapter: cfg.chapter || '',
+      desc: cfg.desc, hint: cfg.hint || '',
       clock0: cfg.clock0, g: g,
       stations: [], stMap: Object.create(null),
       inbounds: cfg.inbounds, exits: cfg.exits,
@@ -131,7 +132,12 @@
       lv.stations.forEach(function (st) {
         var list = [];
         st.platforms.forEach(function (pl) {
-          if (g.path(ib.node, pl.node)) list.push(pl.no);
+          var sq = g.path(ib.node, pl.node);
+          if (!sq) return;
+          var L = g.seqLen(sq);
+          // 守卫：进路若明显绕行，说明咽喉之间被意外连通
+          if (L > 1400) console.warn('[level] 进路疑似绕行', ib.id, '→P' + pl.no, L.toFixed(0));
+          list.push(pl.no);
         });
         if (st.bypassNode && g.path(ib.node, st.bypassNode)) list.push(0);
         lv.reach[ib.id][st.id] = list;
@@ -188,7 +194,8 @@
      ============================================================ */
   function buildL1() {
     return makeLevel({
-      id: 'l1', idx: 1, name: '韦克菲尔德', en: 'WAKEFIELD',
+      id: 'l1', idx: 2, chapter: '第一章 · 起步',
+      name: '韦克菲尔德', en: 'WAKEFIELD',
       clock0: 8 * 3600, slack: 16, targets: [2900, 3900, 4400],
       desc: '西端小站的午后车流。三道站台、一条咽喉，先从这里学会「选中列车 → 点站台放行」。',
       hint: '点击闪烁的站台即可放行。两列车不能同时占用同一条咽喉。',
@@ -230,7 +237,8 @@
      ============================================================ */
   function buildL2() {
     return makeLevel({
-      id: 'l2', idx: 2, name: '西端 · 中央', en: 'WEST END · CENTRAL',
+      id: 'l2', idx: 4, chapter: '第二章 · 进阶',
+      name: '西端 · 中央', en: 'WEST END · CENTRAL',
       clock0: 17 * 3600 + 30 * 60, slack: 18, targets: [7000, 8700, 9600],
       desc: '两座站场、九个站台，还有一条不靠站的通过线。城际要直通，通勤要停站。',
       hint: '「通过」列车不得进站台，必须排入中央站中间的通过线。',
@@ -288,7 +296,8 @@
      ============================================================ */
   function buildL3() {
     return makeLevel({
-      id: 'l3', idx: 3, name: '北京站咽喉', en: 'BEIJING THROAT',
+      id: 'l3', idx: 6, chapter: '第三章 · 高难',
+      name: '北京站咽喉', en: 'BEIJING THROAT',
       clock0: 6 * 3600 + 50 * 60, slack: 13, targets: [6100, 7800, 8900],
       desc: '上下行两条咽喉同时作业，六条到发线连成一片。1:1 复原的站场图，也是最硬的一关。',
       hint: '上下行咽喉彼此独立，可以同时放行两列车——把两条干线都喂满。',
@@ -339,8 +348,19 @@
     });
   }
 
-  TD.LEVELS = [buildL1, buildL2, buildL3];
+  TD.makeLevel = makeLevel;
+  TD.LEVELS = [];
+  /** 注册关卡：idx 决定排序（同时用于界面上的编号） */
+  TD.addLevel = function (idx, fn) {
+    fn._idx = idx;
+    TD.LEVELS.push(fn);
+    TD.LEVELS.sort(function (a, b) { return a._idx - b._idx; });
+  };
   TD.buildLevel = function (i) { return TD.LEVELS[i](); };
-  TD.LEVEL_COUNT = TD.LEVELS.length;
+  TD.levelCount = function () { return TD.LEVELS.length; };
+
+  TD.addLevel(2, buildL1);
+  TD.addLevel(4, buildL2);
+  TD.addLevel(6, buildL3);
 
 })(window);

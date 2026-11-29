@@ -206,6 +206,8 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:
 }
 .screen.show{display:grid;animation:fadein .2s ease-out}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
+#screen-levels{padding:16px 24px;align-items:start}
+#screen-levels .sc-inner{margin:0 auto}
 #screen-menu,#screen-levels{
   background:radial-gradient(ellipse at 50% 44%,rgba(9,16,29,.58) 0%,rgba(3,5,10,.90) 55%,rgba(2,3,7,.96) 100%);
 }
@@ -247,10 +249,13 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:
 /* 选关 */
 h2{font-size:19px;font-weight:800;letter-spacing:.24em;color:#eef5ff;margin-bottom:26px;
   text-shadow:0 0 30px rgba(76,201,240,.34)}
+.lvhead{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+.lvhead h2{margin-bottom:0;font-size:17px}
+.lvhead .btn.ghost{min-width:96px;height:30px;letter-spacing:.12em}
 .levelgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
-  gap:14px;margin-bottom:26px}
+  gap:11px;margin-bottom:22px}
 .lcard{
-  text-align:left;padding:16px 17px 18px;cursor:pointer;
+  text-align:left;padding:12px 15px 12px;cursor:pointer;
   background:linear-gradient(160deg,rgba(18,30,48,.92),rgba(10,17,28,.94));
   border:1px solid var(--line);border-radius:3px;transition:.16s;position:relative;overflow:hidden;
 }
@@ -260,15 +265,18 @@ h2{font-size:19px;font-weight:800;letter-spacing:.24em;color:#eef5ff;margin-bott
   box-shadow:0 16px 40px rgba(0,0,0,.5)}
 .lcard:hover::before{opacity:1;box-shadow:0 0 18px var(--acc)}
 .lcard .ln{font-size:9.5px;letter-spacing:.3em;color:var(--dim2);font-family:var(--mono)}
-.lcard .lt{font-size:16px;font-weight:800;letter-spacing:.10em;color:#eaf3ff;margin:7px 0 3px}
-.lcard .le{font-size:9px;letter-spacing:.24em;color:var(--dim2);margin-bottom:11px}
-.lcard .ld{font-size:11px;line-height:1.7;color:var(--dim);min-height:38px}
-.lcard .lmeta{display:flex;gap:14px;margin-top:12px;font-family:var(--mono);font-size:10px;
+.lcard .lt{font-size:15px;font-weight:800;letter-spacing:.10em;color:#eaf3ff;margin:4px 0 2px}
+.lcard .le{font-size:9px;letter-spacing:.22em;color:var(--dim2);margin-bottom:7px}
+.lcard .ld{font-size:11px;line-height:1.62;color:var(--dim);min-height:34px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lcard .lmeta{display:flex;gap:14px;margin-top:8px;font-family:var(--mono);font-size:10px;
   color:var(--dim2);letter-spacing:.04em}
 .lcard .lmeta b{color:#b8cbe0;font-weight:700}
-.lcard .lbest{margin-top:9px;font-size:10px;letter-spacing:.06em;color:var(--gold);opacity:.9}
+.lcard .lbest{margin-top:6px;font-size:10px;letter-spacing:.06em;color:var(--gold);opacity:.9}
 
 /* 帮助 */
+.help-lead{font-size:12px;line-height:1.8;color:#9fb4c8;max-width:720px;margin:-12px auto 20px;
+  padding:9px 14px;background:rgba(24,58,48,.34);border-left:2px solid var(--acc);border-radius:2px}
 .helpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
   gap:11px;margin-bottom:26px;text-align:left}
 .helpcard{padding:14px 15px;background:rgba(14,24,38,.72);
@@ -331,3 +339,49 @@ kbd{display:inline-block;padding:0 4px;margin:0 1px;font-family:var(--mono);font
 body.menu-mode #topbar,body.menu-mode #bottombar,body.menu-mode #trainpanel{
   opacity:0;pointer-events:none;
 }
+
+/* ============================================================
+   新手引导卡片
+   ============================================================ */
+#tutCard{
+  position:absolute;left:50%;bottom:78px;transform:translate(-50%,16px);
+  width:min(600px,90vw);z-index:45;pointer-events:none;opacity:0;
+  background:linear-gradient(165deg,rgba(14,30,26,.97),rgba(8,16,26,.98));
+  border:1px solid rgba(53,230,161,.42);border-radius:4px;
+  box-shadow:0 18px 52px rgba(0,0,0,.66),0 0 0 1px rgba(53,230,161,.10) inset;
+  padding:14px 18px 13px;transition:opacity .22s,transform .22s;
+}
+#tutCard.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#tutCard.running{border-color:rgba(53,230,161,.68)}
+.tut-bar{display:flex;align-items:center;gap:9px;margin-bottom:7px}
+.tut-badge{
+  font-size:9px;letter-spacing:.22em;font-weight:800;color:#08201a;
+  background:var(--acc);padding:2px 7px;border-radius:2px;
+}
+.tut-prog{font-family:var(--mono);font-size:10px;color:var(--dim2);letter-spacing:.10em}
+#tutCard.running .tut-prog::after{
+  content:"· 等待操作";color:var(--acc);margin-left:8px;letter-spacing:.06em;
+  animation:blip 1.4s infinite;
+}
+#tutTitle{font-size:14.5px;font-weight:800;letter-spacing:.06em;color:#eafff7;margin-bottom:6px}
+#tutText{font-size:12.5px;line-height:1.8;color:#bcd6cd}
+.tut-sub{font-size:11.5px;line-height:1.75;color:#7f9c93;margin-top:5px;border-top:1px dashed rgba(53,230,161,.18);padding-top:6px}
+.tut-actions{display:flex;align-items:center;gap:12px;margin-top:11px}
+.tut-btn{
+  min-width:118px;height:32px;font-size:12px;letter-spacing:.16em;padding:0 18px;
+}
+.tut-btn:disabled{opacity:.42;cursor:default;filter:grayscale(.4)}
+.tut-btn:disabled:hover{transform:none;box-shadow:none}
+.tut-skip{
+  background:none;border:none;color:var(--dim2);font-size:10.5px;letter-spacing:.10em;
+  cursor:pointer;font-family:var(--sans);padding:4px 2px;
+}
+.tut-skip:hover{color:#9fb4c8;text-decoration:underline}
+
+/* 章节分组 */
+.chapter{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin:6px 0 -4px}
+.chapter span{font-size:10px;letter-spacing:.30em;color:var(--dim2);font-weight:700;white-space:nowrap}
+.chapter::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.lcard.tut{cursor:pointer;border-color:rgba(53,230,161,.38)}
+.lcard.tut::before{opacity:1;box-shadow:0 0 18px var(--acc)}
+.lcard.tut .lt{color:#8dffd4}

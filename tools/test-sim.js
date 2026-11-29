@@ -5,7 +5,7 @@ const vm = require('vm');
 
 const root = path.join(__dirname, '..');
 global.window = global;
-for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/sim.js']) {
+for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/levels-more.js', 'src/sim.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 }
 const TD = global.TD;
@@ -94,5 +94,5 @@ function playLevel(idx, opts = {}) {
   return sim;
 }
 
-const which = process.argv[2] === undefined ? [0, 1, 2] : [Number(process.argv[2])];
+const which = process.argv[2] === undefined ? Array.from({length: TD.LEVELS.length}, (_, i) => i) : [Number(process.argv[2])];
 for (const i of which) playLevel(i);

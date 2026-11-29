@@ -141,6 +141,7 @@
     ctx.restore();
 
     this.drawLabels(ctx, sim);
+    this.drawSpot(ctx);
     this.drawVignette(ctx);
   };
 
@@ -810,10 +811,8 @@
       var destTxt = '';
       if (mv && mv.kind === 'stop') {
         var stt = this.lv.stMap[mv.st];
-        var actP = (mv._plat !== undefined && mv._plat !== null) ? mv._plat : mv.plat;
-        var shown = (actP === 0 || actP === 'T') ? '通过' : (actP + ' 站台');
-        if (actP !== mv.plat) shown += '(改)';
-        destTxt = shown;
+        var rt = sim.routeText(mv);
+        destTxt = rt.text + (rt.changed ? '(改)' : '');
         if (stt) destTxt = stt.name + ' · ' + destTxt;
       } else if (mv && mv.exit) {
         destTxt = '驶离';
@@ -903,6 +902,76 @@
         ctx.fillText('+' + Math.floor(late / 60) + ':' + U.pad2(Math.floor(late % 60)), bx + bw - 8, by + 22);
         ctx.restore();
       }
+    }
+  };
+
+  /* ---------------------------- 新手引导聚光灯 ---------------------------- */
+  R.drawSpot = function (ctx) {
+    var s = this.spot;
+    if (!s) return;
+    var cam = this.cam;
+    var p = cam.toScreen(s.x, s.y);
+    var t = this.time;
+    var pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+    var rx = Math.max(38, (s.rx || s.r || 70) * cam.scale) * (0.95 + 0.06 * pulse);
+    var ry = Math.max(38, (s.ry || s.r || 70) * cam.scale) * (0.95 + 0.06 * pulse);
+    var r = Math.max(rx, ry);
+
+    // 聚焦暗角
+    var g = ctx.createRadialGradient(p.x, p.y, r * 0.5, p.x, p.y, Math.max(this.w, this.h) * 0.62);
+    g.addColorStop(0, 'rgba(2,5,10,0)');
+    g.addColorStop(0.30, 'rgba(2,5,10,.30)');
+    g.addColorStop(1, 'rgba(2,5,10,.62)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, this.w, this.h);
+
+    // 脉冲圆环
+    ctx.save();
+    ctx.strokeStyle = U.rgba(C.green, 0.55 + 0.35 * pulse);
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -t * 42;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // 内圈柔光
+    var rg = ctx.createRadialGradient(p.x, p.y, r * 0.55, p.x, p.y, r);
+    rg.addColorStop(0, U.rgba(C.green, 0));
+    rg.addColorStop(1, U.rgba(C.green, 0.10 + 0.06 * pulse));
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 指示三角（放在靶心下方）
+    var ty = p.y + ry + 10 + 4 * pulse;
+    ctx.fillStyle = U.rgba(C.green, 0.9);
+    ctx.beginPath();
+    ctx.moveTo(p.x, ty);
+    ctx.lineTo(p.x - 8, ty + 12);
+    ctx.lineTo(p.x + 8, ty + 12);
+    ctx.closePath();
+    ctx.fill();
+
+    // 文案
+    if (s.label) {
+      ctx.save();
+      ctx.font = '700 11.5px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      var tw = ctx.measureText(s.label).width;
+      var bx = p.x - tw / 2 - 9, by = ty + 18;
+      U.roundRect(ctx, bx, by, tw + 18, 22, 3);
+      ctx.fillStyle = 'rgba(8,20,16,.92)';
+      ctx.fill();
+      ctx.strokeStyle = U.rgba(C.green, 0.5);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#d6ffee';
+      ctx.fillText(s.label, p.x, by + 16);
+      ctx.restore();
     }
   };
 

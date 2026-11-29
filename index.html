@@ -93,6 +93,21 @@
   <div id="toasts"></div>
   <div id="hovercard"></div>
 
+  <!-- ======================= 新手引导卡片 ======================= -->
+  <div id="tutCard">
+    <div class="tut-bar">
+      <span class="tut-badge">引导</span>
+      <span class="tut-prog" id="tutProg">1 / 1</span>
+    </div>
+    <h4 id="tutTitle"></h4>
+    <p id="tutText"></p>
+    <p class="tut-sub" id="tutSub"></p>
+    <div class="tut-actions">
+      <button class="btn primary tut-btn" id="tutBtn">继续</button>
+      <button class="tut-skip" id="tutSkip">跳过教程</button>
+    </div>
+  </div>
+
   <!-- ======================= 主菜单 ======================= -->
   <section class="screen show" id="screen-menu">
     <div class="sc-inner menu">
@@ -108,7 +123,7 @@
         <button class="btn" id="btnHelp2">操 作 说 明</button>
       </div>
       <div class="menu-foot">
-        <span>3 条线路 · 4 座站场 · 54 趟列车</span>
+        <span id="menuFoot">—</span>
       </div>
     </div>
   </section>
@@ -116,9 +131,11 @@
   <!-- ======================= 选关 ======================= -->
   <section class="screen" id="screen-levels">
     <div class="sc-inner levels">
-      <h2>选择线路</h2>
+      <div class="lvhead">
+        <h2>选择线路</h2>
+        <button class="btn ghost" id="btnBackMenu">返回</button>
+      </div>
       <div class="levelgrid" id="levelgrid"></div>
-      <button class="btn ghost" id="btnBackMenu">返回</button>
     </div>
   </section>
 
@@ -126,6 +143,7 @@
   <section class="screen" id="screen-help">
     <div class="sc-inner help">
       <h2>操作说明</h2>
+      <p class="help-lead">第一次玩？先点「开始调度」→ 选关页第一张卡「调度入门」，有 9 步分步引导带你走一遍。</p>
       <div class="helpgrid">
         <div class="helpcard">
           <h3>1 · 选择列车</h3>
@@ -201,8 +219,10 @@
 <script src="src/util.js"></script>
 <script src="src/graph.js"></script>
 <script src="src/levels.js"></script>
+<script src="src/levels-more.js"></script>
 <script src="src/sim.js"></script>
 <script src="src/render.js"></script>
+<script src="src/tutorial.js"></script>
 <script src="src/ui.js"></script>
 <script src="src/main.js"></script>
 </body>

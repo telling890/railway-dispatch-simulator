@@ -5,14 +5,14 @@ const vm = require('vm');
 
 const root = path.join(__dirname, '..');
 global.window = global;
-for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js']) {
+for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/levels-more.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 }
 
 const TD = global.TD;
 let bad = 0;
 
-for (let i = 0; i < TD.LEVEL_COUNT; i++) {
+for (let i = 0; i < TD.LEVELS.length; i++) {
   const lv = TD.buildLevel(i);
   console.log(`\n=== L${lv.idx} ${lv.name} (${lv.id}) ===`);
   console.log(`节点 ${Object.keys(lv.g.nodes).length}  区段 ${Object.keys(lv.g.edges).length}  列车 ${lv.trains.length}`);

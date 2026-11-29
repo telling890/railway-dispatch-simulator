@@ -46,6 +46,7 @@
     TD.UI.setSound(true);
     buildMetas();
     showMenuBg();
+    TD.Tutorial.init();
 
     // 由 hooks.onPick 触发
     TD.UI.hooks.onPick = function (i) { loadLevel(i); };
@@ -59,7 +60,7 @@
 
   function buildMetas() {
     App.metas = [];
-    for (var i = 0; i < TD.LEVEL_COUNT; i++) {
+    for (var i = 0; i < TD.LEVELS.length; i++) {
       var lv = getLevel(i);
       var plats = 0;
       lv.stations.forEach(function (s) { plats += s.platforms.length; });
@@ -69,9 +70,17 @@
       });
       App.metas.push({
         id: lv.id, idx: lv.idx, name: lv.name, en: lv.en, desc: lv.desc,
+        chapter: lv.chapter || '', tut: lv.id === 'tut',
         count: lv.trains.length, plats: plats,
         dur: lastDue - lv.clock0 + 60
       });
+    }
+    var totTrains = 0, totSt = 0;
+    App.metas.forEach(function (m) { totTrains += m.count; });
+    for (var k = 0; k < TD.LEVELS.length; k++) totSt += getLevel(k).stations.length;
+    var foot = document.getElementById('menuFoot');
+    if (foot) {
+      foot.textContent = App.metas.length + ' 条线路 · ' + totSt + ' 座站场 · ' + totTrains + ' 趟列车';
     }
     TD.UI.buildLevels(App.metas);
   }
@@ -84,7 +93,7 @@
   /** 菜单背景：一张静态站场图 */
   function showMenuBg() {
     if (!App.menuSim) {
-      var lv = getLevel(TD.LEVEL_COUNT - 1);
+      var lv = getLevel(TD.LEVELS.length - 1);
       App.menuSim = new TD.Sim(lv);
       App.menuSim.paused = true;
     }
@@ -112,7 +121,7 @@
     on('btnResMenu', function () { quitToLevels(); });
     on('btnResNext', function () {
       var n = App.lv.idx;
-      if (n >= TD.LEVEL_COUNT) { quitToLevels(); return; }
+      if (n >= TD.LEVELS.length) { quitToLevels(); return; }
       loadLevel(n);
     });
     on('btnList', function () { TD.UI.togglePanel(); });
@@ -124,6 +133,7 @@
      关卡流程
      ============================================================ */
   function loadLevel(i) {
+    if (TD.Tutorial) TD.Tutorial.cancel();
     App.levelIdx = i;
     App.lv = getLevel(i);
     App.sim = new TD.Sim(App.lv);
@@ -134,6 +144,8 @@
     App.playing = false;
     App.screen = 'intro';
     TD.UI.setLevel(App.lv);
+    var go = $('btnGo');
+    if (go) go.textContent = App.lv.id === 'tut' ? '开 始 教 程' : '开 始 调 度';
     TD.UI.showIntro(App.lv, App.metas[i]);
     TD.UI.update(App.sim, U.now(), true);
     TD.UI.setSpeed(1, true);
@@ -148,6 +160,14 @@
     setSpeed(1);
     TD.Sound.resume();
     TD.Sound.click();
+    if (App.lv.id === 'tut') {
+      TD.Tutorial.start(TD.TUTORIAL_STEPS, function (skipped) {
+        if (skipped) { quitToLevels(); return; }
+        TD.UI.toast('教程完成 · 开始第一关', 'gold', '✓');
+        setTimeout(function () { loadLevel(1); startPlay(); }, 420);
+      });
+      return;
+    }
     if (App.lv.hint) TD.UI.toast(App.lv.hint, 'gold', '要点');
   }
 
@@ -197,6 +217,7 @@
   }
 
   function quitToLevels() {
+    if (TD.Tutorial) TD.Tutorial.cancel();
     App.playing = false;
     App.sim = null;
     showMenuBg();
@@ -530,12 +551,10 @@
     var late = mv && mv.due ? sim.clock - mv.due : 0;
     var h = '<div class="hc-t" style="color:' + t.color + '">' + t.name +
       ' <span style="font-size:10px;color:#8fa6bf">' + t.clsLabel + '</span></div>';
-    var actP = (mv && mv._plat !== undefined && mv._plat !== null) ? mv._plat : (mv ? mv.plat : null);
+    var rt = (mv && mv.kind === 'stop') ? sim.routeText(mv) : null;
     h += '<div class="hc-r">去向 <b>' + (st ? st.name : '—') + '</b>　' +
-      (mv && mv.kind === 'stop'
-        ? ((actP === 0 || actP === 'T') ? '通过线' : 'P' + actP) +
-          (actP !== mv.plat ? '<span class="hc-warn"> (改)</span>' : '')
-        : '') + '</div>';
+      (rt ? (rt.thru ? '通过线' : 'P' + rt.actP) +
+        (rt.changed ? '<span class="hc-warn"> (改)</span>' : '') : '') + '</div>';
     if (mv && mv.due) {
       h += '<div class="hc-r">图定 <b>' + U.fmtHM(mv.due) + '</b>　' +
         (late > 0 ? '<span class="' + (late > 60 ? 'hc-bad' : 'hc-warn') + '">晚 ' + U.fmtDurCN(late) + '</span>'
@@ -627,8 +646,12 @@
     if (App.sim && App.screen === 'playing') {
       App.sim.update(dt);
       handleEvents();
+      if (TD.Tutorial && TD.Tutorial.active) TD.Tutorial.update(App.sim);
     } else if (App.sim && App.screen === 'result') {
       App.sim.tickFx(dt);
+    }
+    if (App.renderer) {
+      App.renderer.spot = (TD.Tutorial && TD.Tutorial.active) ? TD.Tutorial.spot : null;
     }
 
     updatePreview();
@@ -682,7 +705,7 @@
     });
     if (qs.shot) { App.renderer.noVignette = true; }
     if (qs.level === undefined) return;
-    var li = Math.max(0, Math.min(TD.LEVEL_COUNT - 1, parseInt(qs.level, 10) || 0));
+    var li = Math.max(0, Math.min(TD.LEVELS.length - 1, parseInt(qs.level, 10) || 0));
     loadLevel(li);
     if (qs.intro === '1') return;
     startPlay();

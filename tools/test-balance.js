@@ -1,7 +1,7 @@
 /* 平衡性测试：不同反应速度的玩家能拿到什么成绩 */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 global.window = global;
-for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/sim.js'])
+for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/levels-more.js', 'src/sim.js'])
   vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), { filename: f });
 const TD = global.TD;
 
@@ -48,7 +48,7 @@ function play(li, react, sloppy, smart) {
 }
 
 const rows = [];
-for (let li = 0; li < TD.LEVEL_COUNT; li++) {
+for (let li = 0; li < TD.LEVELS.length; li++) {
   const lv = TD.buildLevel(li);
   for (const [label, react, sloppy, smart] of [
     ['高手 0.5s', 0.5, 0.00, 1], ['普通 1.5s', 1.5, 0.15, 1], ['新手 2.6s', 2.6, 0.30, 0]

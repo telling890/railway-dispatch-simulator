@@ -633,6 +633,15 @@
     };
   };
 
+  /** 到站去向文案（供 UI/渲染共用，正确处理通过线） */
+  P.routeText = function (mv) {
+    var actP = (mv._plat !== undefined && mv._plat !== null) ? mv._plat : mv.plat;
+    var isThru = (actP === 0 || actP === 'T');
+    var plannedThru = (mv.plat === 0 || mv.plat === 'T');
+    var changed = (isThru !== plannedThru) || (!isThru && actP !== mv.plat);
+    return { text: isThru ? '通过' : (actP + ' 站台'), changed: changed, actP: actP, thru: isThru };
+  };
+
   P.stars = function () {
     var m = this.money, tg = this.lv.targets || [0, 0, 0], s = 0;
     if (m >= tg[0]) s = 1;
