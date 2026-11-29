@@ -136,7 +136,11 @@
 
   R.fit = function () {
     if (!this.lv) return;
-    this.cam.fit(this.viewBox || this.lv.bounds, this.w, this.h, 40);
+    var box = this.viewBox || this.lv.bounds;
+    // 一场一屏：优先取当前场的取景框
+    var fi = (TD.App && TD.App.focus) || 0;
+    if (this.lv.fields && this.lv.fields[fi]) box = this.lv.fields[fi].bounds;
+    this.cam.fit(box, this.w, this.h, 40);
   };
 
   /* ---------------------------- 主绘制 ---------------------------- */

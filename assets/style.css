@@ -558,3 +558,25 @@ body.build-mode #cv{cursor:crosshair}
 .tt2-row.occ{border-left-color:var(--gold);background:rgba(64,50,18,.35)}
 .tt2-row.occ .n{color:#ffe3a6}
 .tt2-row.occ .s{color:#ffcf7a}
+
+
+/* ============================================================
+   场切换器
+   ============================================================ */
+#fieldswitch{
+  left:50%;bottom:64px;transform:translateX(-50%);z-index:34;
+  display:flex;align-items:center;gap:10px;padding:6px 12px;
+  background:rgba(10,18,30,.92);border:1px solid rgba(96,132,180,.34);border-radius:3px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5);
+}
+.fs-label{font-size:9.5px;letter-spacing:.2em;color:var(--dim2);font-weight:700}
+.fs-tabs{display:flex;gap:6px}
+.fs-tab{
+  padding:5px 14px;font-size:11.5px;cursor:pointer;border-radius:2px;
+  background:rgba(20,36,54,.85);border:1px solid var(--line);color:#c3d5e8;
+  font-family:var(--sans);letter-spacing:.06em;transition:.12s;
+}
+.fs-tab:hover{border-color:rgba(76,201,240,.5);color:#e6f6ff}
+.fs-tab.on{background:rgba(16,52,64,.95);border-color:rgba(76,201,240,.7);color:#bfefff;
+  box-shadow:inset 0 0 0 1px rgba(76,201,240,.3)}
+.fs-hint{font-size:9px;color:var(--dim2);letter-spacing:.08em}

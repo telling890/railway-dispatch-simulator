@@ -146,6 +146,23 @@
     },
 
     /* ---------------------------- 列车列表 ---------------------------- */
+    /* ---------------------------- 场切换器 ---------------------------- */
+    renderFields: function (lv, focus) {
+      var box = $('fieldswitch');
+      if (!box) return;
+      if (!lv || !lv.fields || lv.fields.length < 2) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      var tabs = $('fsTabs');
+      tabs.innerHTML = '';
+      lv.fields.forEach(function (f, i) {
+        var b = document.createElement('button');
+        b.className = 'fs-tab' + (i === focus ? ' on' : '');
+        b.textContent = f.label;
+        b.addEventListener('click', function () { TD.App.setFocus(i); });
+        tabs.appendChild(b);
+      });
+    },
+
     /* ---------------------------- 股道运用表 ---------------------------- */
     renderTracks: function (sim) {
       var box = $('trackTable');

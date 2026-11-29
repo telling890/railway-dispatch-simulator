@@ -176,6 +176,7 @@
     var ba = $('btnAuto'); if (ba) ba.classList.remove('on');
     App.levelIdx = i;
     App.lv = getLevel(i);
+    App.focus = 0;
     App.renderer.preview = null;
     App.renderer.hover = null;
     App.playing = false;
@@ -204,6 +205,7 @@
     App.renderer.setLevel(App.lv);
     App.screen = 'intro';
     TD.UI.setLevel(App.lv);
+    TD.UI.renderFields(App.lv, 0);
     var go = $('btnGo');
     if (go) go.textContent = App.lv.id === 'tut' ? '开 始 教 程' : '开 始 调 度';
     TD.UI.showIntro(App.lv, App.metas[i]);
@@ -221,6 +223,13 @@
     App.sim.paused = true;
     startPlay();
     if (lv.startMoney) TD.UI.toast('省下的预算折算启动资金 +¥' + U.fmtNum(lv.startMoney), 'gold', '开工');
+  }
+
+  function setFocus(i) {
+    if (!App.lv || !App.lv.fields || !App.lv.fields[i]) return;
+    App.focus = i;
+    App.renderer.fit();
+    TD.UI.renderFields(App.lv, i);
   }
 
   function startPlay() {
@@ -665,6 +674,7 @@
       if (k === 'm' || k === 'M') { TD.Sound.enabled = !TD.Sound.enabled; TD.UI.setSound(TD.Sound.enabled); return; }
       if (k === 'l' || k === 'L') { TD.UI.togglePanel(); return; }
       if (k === 'a' || k === 'A') { if (App.sim) TD.UI.toggleAuto(); return; }
+      if (e.key === '[' || e.key === ']') { setFocus((App.focus + (e.key === ']' ? 1 : -1) + 99) % 99); return; }
       if (k === 'f' || k === 'F') { App.renderer.fit(); return; }
       if (k === ',' || k === '<') { var sp = [1, 3, 10, 25]; var i0 = sp.indexOf(App.speed); setSpeed(sp[Math.max(0, i0 - 1)]); return; }
       if (k === '.' || k === '>') { var sp2 = [1, 3, 10, 25]; var i1 = sp2.indexOf(App.speed); setSpeed(sp2[Math.min(sp2.length - 1, i1 + 1)]); return; }

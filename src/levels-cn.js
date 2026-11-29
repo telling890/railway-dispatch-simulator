@@ -29,6 +29,7 @@
     o.fields.forEach(function (fd) {
       var above = fd.above || 0, below = fd.below || 0;
       var trunk = cursorY + above * FACE_GAP + FACE_GAP;
+      var stIdEarly = o.id + '_' + fd.key;
       var plats = [], no = 0, i;
       // 真实编号：正线 I / II；上行侧 4、6、8…；下行侧 3、5、7…
       var upN = 0, dnN = 0;
@@ -54,7 +55,9 @@
         if (!(pl.isd in islMap)) islMap[pl.isd] = ++islSeq;
         pl.islNo = islMap[pl.isd];
       });
-      layout.push({ fd: fd, key: fd.key, trunk: trunk, plats: plats });
+      layout.push({
+        fd: fd, key: fd.key, trunk: trunk, plats: plats, stId: stIdEarly
+      });
       cursorY = trunk + Math.max(1, below) * FACE_GAP + FIELD_GAP;
     });
 
@@ -142,6 +145,19 @@
       stations: stations, throats: throats, plan: plan
     });
     lv.real = o.real;
+    /* 一场一屏：每个场单独一屏的取景框 */
+    lv.fields = layout.map(function (L) {
+      var ys = L.plats.map(function (p) { return p.y; });
+      return {
+        key: L.key,
+        label: L.fd.name,
+        stationIds: [L.stId],
+        bounds: {
+          x0: SIG_X - 300, x1: EXIT_X + 260,
+          y0: Math.min.apply(null, ys) - 110, y1: Math.max.apply(null, ys) + 110
+        }
+      };
+    });
     return lv;
   }
 
@@ -155,12 +171,12 @@
       name: '北京南', en: 'BEIJING SOUTH', plate: 'teal',
       clock0: 7 * 3600 + 40 * 60, slack: 17, trains: 28, gap: 11, extraOffers: 3,
       targets: [6500, 9200, 10680],
-      real: '真实：13 座站台（11 岛式 + 2 侧式）/ 24 股道；普速场 1–5 站台，高速场 6–17 站台',
+      real: '真实：13 座站台（11 岛式 + 2 侧式）/ 24 股道；本关按场分屏：普速场 10 股道、高速场 14 股道',
       desc: '北京南按站台号分两个场：1–5 站台是普速场（京沪既有线），6–17 站台是高速场（京沪高铁、京津城际）。两场各有独立咽喉。',
       hint: '两场可以同时进车；直通车走正线，别让它去占站台。',
       fields: [
-        { key: 'ps', name: '普速场', en: 'CONV', above: 2, below: 2, fromLabel: '京沪既有线 到达', toLabel: '普速场 出站' },
-        { key: 'gs', name: '高速场', en: 'HSR', above: 2, below: 2, fromLabel: '京沪高铁 到达', toLabel: '高速场 出站' }
+        { key: 'ps', name: '普速场', en: 'CONV', above: 5, below: 5, fromLabel: '京沪既有线 到达', toLabel: '普速场 出站' },
+        { key: 'gs', name: '高速场', en: 'HSR', above: 7, below: 7, fromLabel: '京沪高铁 / 京津城际 到达', toLabel: '高速场 出站' }
       ]
     });
   }
