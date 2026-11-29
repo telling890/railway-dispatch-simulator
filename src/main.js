@@ -226,11 +226,20 @@
   }
 
   function setFocus(i) {
-    if (!App.lv || !App.lv.fields || !App.lv.fields[i]) return;
+    var lv = App.lv;
+    if (!lv || !lv.fields || !lv.fields.length) return;
+    var n = lv.fields.length;
+    i = ((i % n) + n) % n;                 // 循环切换
+    if (i === App.focus && App.sim) { /* 同一场也允许重取景 */ }
     App.focus = i;
-    App.renderer.fit();
-    TD.UI.renderFields(App.lv, i);
+    if (App.renderer) App.renderer.fit();
+    TD.UI.renderFields(lv, i);
+    TD.Sound.click();
+    // 视角复位时顺手清掉悬停/预览，避免指向上一场的东西
+    if (App.renderer) { App.renderer.hover = null; App.renderer.preview = null; }
+    TD.UI.toast('切到 ' + lv.fields[i].label, 'warn');
   }
+  App.setFocus = setFocus;
 
   function startPlay() {
     TD.UI.hideScreens();
@@ -674,7 +683,7 @@
       if (k === 'm' || k === 'M') { TD.Sound.enabled = !TD.Sound.enabled; TD.UI.setSound(TD.Sound.enabled); return; }
       if (k === 'l' || k === 'L') { TD.UI.togglePanel(); return; }
       if (k === 'a' || k === 'A') { if (App.sim) TD.UI.toggleAuto(); return; }
-      if (e.key === '[' || e.key === ']') { setFocus((App.focus + (e.key === ']' ? 1 : -1) + 99) % 99); return; }
+      if (e.key === '[' || e.key === ']') { setFocus((App.focus || 0) + (e.key === ']' ? 1 : -1)); return; }
       if (k === 'f' || k === 'F') { App.renderer.fit(); return; }
       if (k === ',' || k === '<') { var sp = [1, 3, 10, 25]; var i0 = sp.indexOf(App.speed); setSpeed(sp[Math.max(0, i0 - 1)]); return; }
       if (k === '.' || k === '>') { var sp2 = [1, 3, 10, 25]; var i1 = sp2.indexOf(App.speed); setSpeed(sp2[Math.min(sp2.length - 1, i1 + 1)]); return; }
