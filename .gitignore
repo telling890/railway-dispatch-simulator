@@ -20,3 +20,4 @@ desktop.ini
 # 日志
 *.log
 npm-debug.log*
+tools/build/

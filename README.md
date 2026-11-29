@@ -28,6 +28,31 @@
 
 ---
 
+## 打包成独立文件夹（离线分发）
+
+```powershell
+pwsh -File tools/pack.ps1
+```
+
+会在桌面生成 **`铁路调度模拟器-独立版/`**（同名 `.zip` 也一并生成）：
+
+```
+铁路调度模拟器-独立版/
+├── 启动游戏.exe      ← 双击即玩（用默认浏览器打开游戏）
+├── 游戏说明.txt
+├── index.html
+├── assets/  src/  shots/  README.md
+```
+
+`启动游戏.exe` 是一个 20 KB 的 C# 启动器（`tools/launcher.cs`），只做三件事：
+找到同目录的 `index.html` → 用默认浏览器打开 → 打不开就退回显式调用 Edge/Chrome。
+它不带任何运行库、不联网、不写注册表。支持 `--check`（校验文件是否齐全）和 `--where`（打印地址）。
+
+> 没有代码签名证书，所以首次运行可能弹「Windows 已保护你的电脑」——
+> 点「更多信息」→「仍要运行」即可。不想看到这个提示就直接双击 `index.html`。
+
+---
+
 ## 运行
 
 纯前端，**无需安装、无需联网**，双击即可：
@@ -236,6 +261,7 @@ node tools/test-auto.js        # 自动进路：购买 / 扣费 / 停用 / 删�
 node tools/test-contract.js    # 可接合同：报价 → 接单 → 结算奖金 → 拒单
 node tools/test-build.js       # 自建站场：铺轨 / 建站台 / 断线拒绝 / 开工 / 跑起来
 node tools/serve-debug.js      # 用 HTTP 起服务，抓 file:// 下看不到的真实错误栈
+pwsh tools/pack.ps1            # 打包成独立文件夹 + 生成启动游戏.exe
 node tools/test-live.js        # 真实时间（不 pump）跑一遍教程，查卡住
 node tools/test-tutorial.js    # 教程十步引导的端到端走查
 node tools/shots.js            # 批量截取界面
