@@ -205,7 +205,105 @@
     });
   }
 
-  TD.addLevel(3, buildBeijingSouth);
+
+  /* ============================================================
+     北京南 —— 24 股道全画（真实规模）
+     真实：13 座站台（11 岛式 + 2 侧式）/ 24 股道
+     普速场 1–5 站台，高速场 6–17 站台（按站台号分场）
+     ============================================================ */
+  function buildBeijingSouthFull() {
+    var GAP = 40;                 // 股道间距（24 条压到能读）
+    var PLAT_X = 1180, RECT_W = 430;
+    var SIG_X = 470, EXIT_X = 1760, SLOPE = 0.42;
+
+    // 每个场：{ key, name, faces:[股道号...] }
+    // 24 股道按真实顺序：I/II 正线不在这里（另有正线），到发线按上下行编号
+    var F = [
+      { key: 'ps', name: '普速场', en: 'CONV', n: 10, top: 0,
+        fromLabel: '京沪既有线 到达', toLabel: '普速场 出站' },
+      { key: 'gs', name: '高速场', en: 'HSR', n: 14, top: 0,
+        fromLabel: '京沪高铁 / 京津城际 到达', toLabel: '高速场 出站' }
+    ];
+
+    var y = 40;
+    var stations = [], throats = [], inbounds = [], exits = [], extraNodes = [], links = [], plan = [];
+    var nn = { Com: 0, Reg: 0, IC: 0 };
+    var trackNo = 0;
+
+    F.forEach(function (fd, fi) {
+      fd.top = y;
+      var plats = [];
+      for (var k = 0; k < fd.n; k++) {
+        trackNo++;
+        var isSide = (k === 0 || k === fd.n - 1) && fd.n > 4;   // 两端为侧式站台
+        plats.push({
+          no: k + 1,
+          y: y + k * GAP,
+          trackNo: String(trackNo),
+          isd: isSide ? (fd.key + '-side' + k) : (fd.key + '-' + Math.floor(k / 2)),
+          islNo: Math.floor(k / 2) + 1 + (fi ? F[0].n / 2 : 0)
+        });
+      }
+      var trunk = y + (fd.n - 1) * GAP / 2;                       // 正线走场中间
+      var stId = 'bjn_' + fd.key;
+      var inNode = 'IN' + fi, exNode = 'EX' + fi, thruNode = 'TH' + fi;
+
+      extraNodes.push({ id: thruNode, x: PLAT_X, y: trunk, kind: 'joint' });
+      inbounds.push({ id: 'in' + fi, node: inNode, sigX: SIG_X, y: trunk,
+        x0: SIG_X - 1080, label: fd.fromLabel, slotGap: 126 });
+      exits.push({ id: 'ex' + fi, node: exNode, x: EXIT_X, y: trunk, x1: EXIT_X + 170, label: fd.toLabel });
+
+      stations.push({
+        id: stId, name: '北京南 · ' + fd.name, en: 'BEIJING SOUTH ' + fd.en,
+        plate: fi ? 'teal' : 'tan', platX: PLAT_X, rectW: RECT_W,
+        plats: plats, bypass: { node: thruNode, y: trunk }
+      });
+
+      var targets = plats.map(function (p) { return p.no; });
+      throats.push({
+        p: fd.key + 'W', st: stId, trunkY: trunk, startNode: inNode, dir: 1, slope: SLOPE,
+        baseLandX: PLAT_X - RECT_W / 2 + 6,
+        step: 30, targets: targets.slice().reverse(), straight: 0
+      });
+      throats.push({
+        p: fd.key + 'E', st: stId, trunkY: trunk, startNode: exNode, dir: -1, slope: SLOPE,
+        baseLandX: PLAT_X + RECT_W / 2 - 6,
+        step: -30, targets: targets, straight: 0
+      });
+
+      // 每场 12 趟
+      for (var i = 0; i < 12; i++) {
+        var cls = (i % 4 === 3) ? 'IC' : (i % 3 === 2 ? 'Reg' : 'Com');
+        nn[cls]++;
+        var face = plats[(i * 3) % plats.length];
+        plan.push({
+          at: 3 + (fi * 6 + i) * 11, cls: cls, cars: cls === 'IC' ? 4 : 3,
+          from: 'in' + fi,
+          id: (cls === 'IC' ? 'G' : cls === 'Reg' ? 'D' : 'K') +
+              (cls === 'IC' ? '1' : cls === 'Reg' ? '2' : '3') + U.pad2(nn[cls] * 3 + 7),
+          stops: [{ st: stId, plat: face.no }]
+        });
+      }
+
+      y = y + (fd.n - 1) * GAP + 150;
+    });
+
+    var lv = TD.makeLevel({
+      id: 'bjn', idx: 3, chapter: '第二章 · 枢纽',
+      name: '北京南', en: 'BEIJING SOUTH',
+      desc: '24 股道全画：普速场 1–5 站台、高速场 6–17 站台，13 座站台里两端是侧式。上下两场各有独立咽喉。',
+      hint: '股道多不等于不堵：进站咽喉是共用的，股道排得开、咽喉排不开。',
+      clock0: 7 * 3600 + 40 * 60, slack: 17, trains: 0, extraOffers: 4,
+      targets: [7000, 10000, 11600],
+      bounds: { x0: 300, y0: -40, x1: 2010, y1: y + 40 },
+      inbounds: inbounds, exits: exits, extraNodes: extraNodes, links: links,
+      stations: stations, throats: throats, plan: plan
+    });
+    lv.real = '真实 13 站台（11 岛式 + 2 侧式）/ 24 股道；本关 24 股道全画';
+    return lv;
+  }
+
+  TD.addLevel(3, buildBeijingSouthFull);
   TD.addLevel(4, buildHongqiao);
   TD.addLevel(6, buildGuangzhouSouth);
 })(window);
