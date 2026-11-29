@@ -1,7 +1,7 @@
 /* 挂机测试：玩家什么都不做，应当因列车滞留而失败 */
 const fs=require('fs'),path=require('path'),vm=require('vm');
 global.window=global;
-for(const f of ['src/util.js','src/graph.js','src/levels.js', 'src/levels-more.js','src/sim.js'])
+for(const f of ['src/util.js','src/graph.js','src/levels.js', 'src/levels-more.js', 'src/levels-cn.js','src/sim.js'])
   vm.runInThisContext(fs.readFileSync(path.join(__dirname,'..',f),'utf8'),{filename:f});
 const TD=global.TD;
 for(let i=0;i<TD.LEVELS.length;i++){

@@ -1,7 +1,7 @@
 /* 平衡性测试：不同反应速度的玩家能拿到什么成绩 */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 global.window = global;
-for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/levels-more.js', 'src/sim.js'])
+for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/levels-more.js', 'src/levels-cn.js', 'src/sim.js'])
   vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), { filename: f });
 const TD = global.TD;
 

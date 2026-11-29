@@ -248,11 +248,14 @@
       for (var i = 0; i < cnt; i++) {
         var cls = ['Com', 'Reg', 'IC', 'Com', 'Reg', 'IC'][i % 6];
         var at = 46 + i * Math.max(34, (dur - 60) / Math.max(1, cnt));
-        // 选一个有站台的站场
-        var st = lv.stations.length > 1 ? lv.stations[lv.stations.length - 1] : lv.stations[0];
-        var nos = (lv.reach[ib.id] || {})[st.id] || [];
-        var cand = nos.filter(function (x) { return x > 0; });
-        if (!cand.length) continue;
+        // 选一个"该入口真正能到达"的站场（多场车站时不能随便挑最后一个）
+        var st = null, cand = [];
+        for (var si = lv.stations.length - 1; si >= 0; si--) {
+          var nos = (lv.reach[ib.id] || {})[lv.stations[si].id] || [];
+          var c0 = nos.filter(function (x) { return x > 0; });
+          if (c0.length) { st = lv.stations[si]; cand = c0; break; }
+        }
+        if (!st || !cand.length) continue;
         var plat = cand[i % cand.length];
         var spd = lv.speed[cls] || 92;
         var seq = g.path(ib.node, st.platsByNo[plat].node) || [];
@@ -385,7 +388,7 @@
      ============================================================ */
   function buildL3() {
     return makeLevel({
-      id: 'l3', idx: 6, chapter: '第三章 · 高难',
+      id: 'l3', idx: 5, chapter: '第三章 · 高难',
       name: '北京站咽喉', en: 'BEIJING THROAT',
       clock0: 6 * 3600 + 50 * 60, slack: 13, extraOffers: 3, targets: [6100, 7800, 8900],
       desc: '上下行两条咽喉同时作业，六条到发线连成一片。1:1 复原的站场图，也是最硬的一关。',
@@ -448,8 +451,8 @@
   TD.buildLevel = function (i) { return TD.LEVELS[i](); };
   TD.levelCount = function () { return TD.LEVELS.length; };
 
-  TD.addLevel(2, buildL1);
-  TD.addLevel(4, buildL2);
-  TD.addLevel(6, buildL3);
+  // 已下线（改用真实中国站场）：TD.addLevel(2, buildL1);
+  // 已下线（改用真实中国站场）：TD.addLevel(4, buildL2);
+  TD.addLevel(5, buildL3);
 
 })(window);

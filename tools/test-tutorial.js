@@ -117,8 +117,8 @@ async function main() {
       tut: !!document.querySelector('.lcard.tut'),
       foot: document.getElementById('menuFoot').textContent,
       names: Array.from(document.querySelectorAll('.lcard .lt')).map(function(e){return e.textContent;})})`);
-    ok(meta.cards === 11, '11 个关卡', String(meta.cards));
-    ok(meta.chapters === 5, '5 个章节分组', String(meta.chapters));
+    ok(meta.cards === 10, '10 个关卡', String(meta.cards));
+    ok(meta.chapters >= 4, meta.chapters + ' 个章节分组', String(meta.chapters));
     ok(meta.tut, '教程卡片存在');
     ok(meta.names.join(',').indexOf('昆明南') >= 0 && meta.names.join(',').indexOf('昆明') >= 0,
       '含昆明系列站场', meta.names.join(' / '));

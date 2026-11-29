@@ -62,7 +62,7 @@ async function pump(ws, sec) {
     console.log('== 进入自建站场 ==');
     await ev(ws, `document.getElementById('btnStart').click()`); await sleep(250);
     const n = await ev(ws, `document.querySelectorAll('.lcard').length`);
-    ok(n === 11, '11 个关卡（含自建）', String(n));
+    ok(n === 10, '10 个关卡（含自建）', String(n));
     await ev(ws, `document.querySelectorAll('.lcard')[${n - 1}].click()`); await sleep(500);
     let st = await ev(ws, `({active: TD.Build.active, screen: TD.App.screen,
       bar: !document.getElementById('buildbar').classList.contains('hidden'),

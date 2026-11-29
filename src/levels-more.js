@@ -93,7 +93,7 @@
      ============================================================ */
   function buildKunming() {
     return makeLevel({
-      id: 'km', idx: 3, chapter: '第二章 · 进阶',
+      id: 'km', idx: 2, chapter: '第一章 · 起步',
       name: '昆明', en: 'KUNMING',
       clock0: 16 * 3600 + 10 * 60, slack: 17, extraOffers: 3, targets: [3000, 5000, 6600],
       desc: '成昆线与沪昆线在站外合流，六条到发线加一条通过线。两条线抢同一条正线，先来后到。',
@@ -153,7 +153,7 @@
      ============================================================ */
   function buildKunmingSouth() {
     return makeLevel({
-      id: 'kms', idx: 5, chapter: '第三章 · 高难',
+      id: 'kms', idx: 7, chapter: '第三章 · 高难',
       name: '昆明南', en: 'KUNMING SOUTH',
       clock0: 10 * 3600 + 40 * 60, slack: 15, extraOffers: 4, targets: [4800, 7200, 9500],
       desc: '高铁枢纽：八条到发线分上下两组，两组咽喉完全独立，互不干扰。',
@@ -271,7 +271,7 @@
     });
 
     return makeLevel({
-      id: 'corr', idx: 7, chapter: '第三章 · 高难',
+      id: 'corr', idx: 8, chapter: '第三章 · 高难',
       name: '成昆通道', en: 'CHENGKUN CORRIDOR',
       clock0: 9 * 3600 + 20 * 60, slack: 16, extraOffers: 3,
       targets: [8200, 10800, 12800],
@@ -430,7 +430,7 @@
      ============================================================ */
   function buildSandbox() {
     return {
-      id: 'sand', idx: 10, chapter: '第五章 · 自建',
+      id: 'sand', idx: 9, chapter: '第四章 · 自建',
       name: '自建站场', en: 'CUSTOM YARD',
       desc: '一张空白的调度台：自己铺轨、自己建站台，然后按自建站场跑车。',
       hint: '站台够多才不堵；省下来的预算有一半会变成启动资金。',
@@ -444,11 +444,11 @@
 
   TD.addLevel(0, buildTut);
   TD.addLevel(1, buildKunmingNorth);
-  TD.addLevel(3, buildKunming);
-  TD.addLevel(5, buildKunmingSouth);
-  TD.addLevel(7, buildCorridor);
-  TD.addLevel(8, buildBerlin);
-  TD.addLevel(9, buildTokyo);
-  TD.addLevel(10, buildSandbox);
+  TD.addLevel(2, buildKunming);
+  TD.addLevel(7, buildKunmingSouth);
+  TD.addLevel(8, buildCorridor);
+  // 已下线（只保留中国站场）：TD.addLevel(8, buildBerlin);
+  // 已下线（只保留中国站场）：TD.addLevel(9, buildTokyo);
+  TD.addLevel(9, buildSandbox);
 
 })(window);

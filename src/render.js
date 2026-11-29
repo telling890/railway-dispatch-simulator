@@ -412,65 +412,103 @@
 
     for (var s = 0; s < this.lv.stations.length; s++) {
       var st = this.lv.stations[s];
-      for (var i = 0; i < st.platforms.length; i++) {
-        var pl = st.platforms[i];
+      var faces = st.platforms.slice().sort(function (a, b) { return a.y - b.y; });
+      if (!faces.length) continue;
+
+      /* ---- 1. 先画岛式站台的台面 ---- */
+      var groups = [];
+      var bypassY = st.bypassNode ? this.lv.g.nodes[st.bypassNode].y : null;
+      for (var i = 0; i < faces.length;) {
+        var a = faces[i], b = faces[i + 1];
+        var explicit = a.isd && b && a.isd === b.isd;
+        var auto = !a.isd && b && !b.isd &&
+          !(bypassY !== null && bypassY > a.y && bypassY < b.y) &&
+          (b.y - a.y) < 150;
+        if (b && (explicit || auto)) { groups.push([a, b]); i += 2; }
+        else { groups.push([a]); i += 1; }
+      }
+
+      for (var gi = 0; gi < groups.length; gi++) {
+        var g = groups[gi];
+        var gx0 = g[0].x0, gx1 = g[0].x1;
+        var bw = gx1 - gx0;
+        var by, bh;
+        if (g.length === 2) {
+          by = (g[0].y + g[1].y) / 2;
+          bh = Math.min(34 * lw, (g[1].y - g[0].y) * 0.34);
+        } else {
+          // 单面站台：贴在股道一侧
+          by = g[0].y - 20 * lw;
+          bh = 15 * lw;
+        }
+        var fill = ctx.createLinearGradient(0, by - bh / 2, 0, by + bh / 2);
+        fill.addColorStop(0, 'rgba(74,98,128,.97)');
+        fill.addColorStop(0.45, 'rgba(46,64,86,.97)');
+        fill.addColorStop(1, 'rgba(28,40,56,.97)');
+        U.roundRect(ctx, gx0, by - bh / 2, bw, bh, 3 * lw);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(12,20,32,.75)';
+        ctx.lineWidth = 1 * lw;
+        ctx.stroke();
+        // 台面上下两条亮边（这就是站台边缘）
+        ctx.strokeStyle = 'rgba(150,188,230,.30)';
+        ctx.lineWidth = 1.2 * lw;
+        ctx.beginPath();
+        ctx.moveTo(gx0 + 2 * lw, by - bh / 2 + 1 * lw);
+        ctx.lineTo(gx1 - 2 * lw, by - bh / 2 + 1 * lw);
+        ctx.moveTo(gx0 + 2 * lw, by + bh / 2 - 1 * lw);
+        ctx.lineTo(gx1 - 2 * lw, by + bh / 2 - 1 * lw);
+        ctx.stroke();
+        g[0]._island = { y: by, h: bh };
+      }
+
+      /* ---- 2. 每个站台面：编号牌 + 占用台缘 + 高亮 ---- */
+      for (var k = 0; k < st.platforms.length; k++) {
+        var pl = st.platforms[k];
         var occ = sim.occupant(st.id, pl.no);
         var isSel = !!(selTarget && selTarget.st === st.id && selTarget.plat === pl.no);
         var isWant = !!want[st.id + '#' + pl.no];
+        var chipW = 24 * lw, chipH = 14 * lw;
+        var chipY = pl.y;
 
-        var trackY = pl.y;
-        var stripY = trackY - 14 * lw;        // 站台岛贴在轨道上方
-        var stripH = 10.5 * lw;
-        var chipW = 22 * lw, chipH = 13 * lw;
-        var sx = pl.x0 + chipW + 5 * lw;
-        var sw = Math.max(8 * lw, pl.x1 - sx);
-
-        // 站台岛本体：冷色板岩 + 靠轨道一侧的台缘线（占用时台缘转琥珀）
-        var halfH = stripH / 2;
-        var fl = ctx.createLinearGradient(0, stripY - halfH, 0, stripY + halfH);
-        fl.addColorStop(0, occ ? 'rgba(70,72,72,.98)' : 'rgba(68,92,120,.98)');
-        fl.addColorStop(1, occ ? 'rgba(36,36,36,.98)' : 'rgba(30,42,58,.98)');
-        U.roundRect(ctx, sx, stripY - halfH, sw, stripH, 2.5 * lw);
-        ctx.fillStyle = fl;
-        ctx.fill();
-        // 上沿暗描边
-        ctx.strokeStyle = 'rgba(8,14,22,.55)';
-        ctx.lineWidth = 0.8 * lw;
-        ctx.stroke();
-        // 台缘（靠轨道这一侧）
-        ctx.strokeStyle = occ ? 'rgba(255,190,88,.95)' : 'rgba(146,182,224,.50)';
-        ctx.lineWidth = occ ? 2.0 * lw : 1.3 * lw;
-        ctx.beginPath();
-        ctx.moveTo(sx + 1.5 * lw, stripY + halfH - 1.0 * lw);
-        ctx.lineTo(sx + sw - 1.5 * lw, stripY + halfH - 1.0 * lw);
-        ctx.stroke();
-
-        // 编号小牌
-        U.roundRect(ctx, pl.x0, stripY - chipH / 2, chipW, chipH, 2.5 * lw);
+        // 编号牌（贴在股道左端）
+        U.roundRect(ctx, pl.x0 - chipW - 3 * lw, chipY - chipH / 2, chipW, chipH, 2.5 * lw);
         ctx.fillStyle = occ ? 'rgba(38,34,26,.97)' : 'rgba(15,25,38,.94)';
         ctx.fill();
         ctx.strokeStyle = occ ? 'rgba(255,190,88,.8)' : 'rgba(112,148,190,.55)';
         ctx.lineWidth = 1.1 * lw;
         ctx.stroke();
-        pl._chip = { cx: pl.x0 + chipW / 2, cy: stripY, chw: chipW, chh: chipH };
+        pl._chip = { cx: pl.x0 - 3 * lw - chipW / 2, cy: chipY, chw: chipW, chh: chipH };
 
-        // 停站进度（沿台缘）
+        // 台缘：朝岛式站台那一侧发光
+        var edgeY = (pl._island && pl.y < pl._island.y) ? (pl.y + 5 * lw) : (pl.y - 5 * lw);
+        if (pl._island) {
+          ctx.strokeStyle = occ ? 'rgba(255,190,88,.95)' : 'rgba(120,158,200,.28)';
+          ctx.lineWidth = occ ? 2.4 * lw : 1.4 * lw;
+          ctx.beginPath();
+          ctx.moveTo(pl.x0 + 3 * lw, edgeY);
+          ctx.lineTo(pl.x1 - 3 * lw, edgeY);
+          ctx.stroke();
+        }
+
+        // 停站进度
         if (occ && occ.st === 'dwell' && occ.dwellMax > 0.5) {
           var f = U.clamp(occ.dwellT / occ.dwellMax, 0, 1);
           ctx.fillStyle = 'rgba(120,226,255,.85)';
-          ctx.fillRect(sx + 2 * lw, stripY + stripH / 2 - 3.4 * lw, (sw - 4 * lw) * f, 2.2 * lw);
+          ctx.fillRect(pl.x0 + 3 * lw, edgeY - 1.2 * lw, (pl.x1 - pl.x0 - 6 * lw) * f, 2.4 * lw);
         }
 
         // 高亮
         if (isSel) {
           ctx.strokeStyle = U.rgba(C.green, 0.45 + 0.55 * pulse);
-          ctx.lineWidth = 1.8 * lw;
-          U.roundRect(ctx, sx - 3.5 * lw, stripY - stripH / 2 - 2.5 * lw, sw + 7 * lw, stripH + 5 * lw, 4 * lw);
+          ctx.lineWidth = 1.9 * lw;
+          U.roundRect(ctx, pl.x0 - 2 * lw, pl.y - 11 * lw, (pl.x1 - pl.x0) + 4 * lw, 22 * lw, 4 * lw);
           ctx.stroke();
         } else if (isWant) {
           ctx.strokeStyle = U.rgba(C.amber, 0.22 + 0.32 * pulse);
           ctx.lineWidth = 1.4 * lw;
-          U.roundRect(ctx, sx - 3.5 * lw, stripY - stripH / 2 - 2.5 * lw, sw + 7 * lw, stripH + 5 * lw, 4 * lw);
+          U.roundRect(ctx, pl.x0 - 2 * lw, pl.y - 11 * lw, (pl.x1 - pl.x0) + 4 * lw, 22 * lw, 4 * lw);
           ctx.stroke();
         }
       }
@@ -879,8 +917,8 @@
         var chip = pl._chip;
         if (!chip) continue;
         me.drawText(ctx, String(pl.no), chip.cx, chip.cy, {
-          size: 10 * scale, weight: 800, mono: true,
-          color: occ ? 'rgba(255,206,120,.98)' : 'rgba(186,212,238,.80)'
+          size: 10.5 * scale, weight: 800, mono: true,
+          color: occ ? 'rgba(255,214,130,1)' : 'rgba(198,222,246,.92)'
         });
 
       }

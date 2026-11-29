@@ -5,7 +5,7 @@ const vm = require('vm');
 
 const root = path.join(__dirname, '..');
 global.window = global;
-for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/levels-more.js', 'src/sim.js']) {
+for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/levels-more.js', 'src/levels-cn.js', 'src/sim.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 }
 const TD = global.TD;

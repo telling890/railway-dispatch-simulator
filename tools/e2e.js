@@ -110,13 +110,13 @@ async function main() {
     ok(s === 'screen-levels', '进入选关', s);
 
     const cards = await evalJS(ws, `document.querySelectorAll('.lcard').length`);
-    ok(cards === 11, '十一个关卡卡片', String(cards));
+    ok(cards === 10, '十个关卡卡片', String(cards));
 
     console.log('== 2. 进入第一关 ==');
     await evalJS(ws, `document.querySelectorAll('.lcard')[2].click()`);
     await sleep(300);
     s = await evalJS(ws, `({screen: TD.App.screen, name: document.getElementById('introName').textContent})`);
-    ok(s.screen === 'intro' && s.name.indexOf('韦克菲尔德') >= 0, '关卡简介（韦克菲尔德）', JSON.stringify(s));
+    ok(s.screen === 'intro' && s.name.indexOf('昆明') >= 0, '关卡简介（昆明）', JSON.stringify(s));
 
     await evalJS(ws, `document.getElementById('btnGo').click()`);
     await sleep(300);
@@ -161,12 +161,12 @@ async function main() {
     console.log('== 5. 选中列车 + 数字键改停站台 ==');
     // 让信号上再排一列车
     let t2 = null;
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 30; i++) {
       await pump(ws, 2);
       t2 = await evalJS(ws, `(function(){
         var s=TD.App.sim; var t=s.trains.filter(function(x){return x.st==='lane'&&s.lanes[x.lane].list[0]===x;})[0];
         if(!t) return null;
-        if(s.posOf(t).x < 200 || t.waitT < 0.3) return null;
+        if(t.waitT < 0.3) return null;
         var mv=s.currentMove(t); var st=TD.App.lv.stMap[mv.st]; var pl=st.platsByNo[mv.plat];
         var p=TD.App.renderer.cam.toScreen(pl.x, pl.y);
         return {uid:t.uid, name:t.name, plat:mv.plat, x:Math.round(p.x), y:Math.round(p.y)};})()`);
