@@ -127,6 +127,7 @@
       station: null
     };
     tr.bodyLen = TD.bodyLen(tr);
+    if (lvTrain.turn) { tr.turn = true; tr.turnExit = lvTrain.turnExit; }
     tr.itin = this.buildItinerary(lvTrain);
     lane.list.push(tr);
     this.trains.push(tr);
@@ -145,15 +146,19 @@
         prev = entry;
       }
       moves.push({
-        kind: 'stop', from: prev, to: sp.node, node: sp.node,
+        kind: 'stop', from: prev, to: sp.node, node: sp.node, turnStop: !!t.turn,
         stopIdx: i, st: sp.st, plat: sp.plat, due: sp.due,
         dwell: sp.dwell, thru: !!sp.thru
       });
       prev = sp.node;
     }
-    var ex = lv.exitFor(prev);
+    // 折返车（始发终到）：从原方向返回，走另一侧的出口
+    var ex = lv.exitFor(prev, t.turn ? t.turnExit : null);
     if (ex) {
-      moves.push({ kind: 'transit', from: prev, to: ex.exit.node, node: ex.exit.node, exit: true, exId: ex.exit.id });
+      moves.push({
+        kind: 'transit', from: prev, to: ex.exit.node, node: ex.exit.node,
+        exit: true, exId: ex.exit.id, turn: !!t.turn
+      });
     }
     return moves;
   };

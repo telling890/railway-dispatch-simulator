@@ -51,7 +51,7 @@
     var y0 = Math.min.apply(null, yAll) - 76;
     var y1 = Math.max.apply(null, yAll) + 76;
 
-    var stations = [], throats = [], inbounds = [], exits = [], extraNodes = [], plan = [];
+    var stations = [], throats = [], inbounds = [], exits = [], extraNodes = [], links = [], plan = [];
     var nn = { Com: 0, Reg: 0, IC: 0 };
 
     layout.forEach(function (L, fi) {
@@ -66,6 +66,14 @@
       exits.push({
         id: 'ex' + fi, node: exNode, x: EXIT_X, y: L.trunk,
         x1: EXIT_X + 170, label: L.fd.toLabel || ('出站 ' + (fi + 1))
+      });
+      // 折返出口：终到车换端后从原方向返回
+      var wNode = 'XW' + fi;
+      extraNodes.push({ id: wNode, x: SIG_X - 2600, y: L.trunk, kind: 'buf', exit: 'w' + fi });
+      links.push({ id: 'lk_w' + fi, a: wNode, b: inNode });
+      exits.push({
+        id: 'w' + fi, node: wNode, x: SIG_X - 2600, y: L.trunk,
+        x1: SIG_X - 2680, label: '折返 返回'
       });
 
       stations.push({
@@ -97,10 +105,13 @@
       var cls = (i % 4 === 3) ? 'IC' : (i % 3 === 2 ? 'Reg' : 'Com');
       nn[cls]++;
       var thru = (i % 7 === 5);
+      var turn = (i % 5 === 2);                      // 终到折返（始发车）
       plan.push({
         at: 3 + i * gap, cls: cls, cars: cls === 'IC' ? 4 : 3,
         from: 'in' + (i % layout.length),
         id: cls[0] + (cls === 'IC' ? '5' : cls === 'Reg' ? '3' : '6') + U.pad2(nn[cls] * 3 + 7),
+        turn: turn && !thru,
+        turnExit: turn ? 'w' + (i % layout.length) : null,
         stops: thru ? [{ st: stId, plat: 0 }] : [{ st: stId, plat: face.no }]
       });
     }
@@ -111,7 +122,7 @@
       clock0: o.clock0, slack: o.slack || 17, extraOffers: o.extraOffers || 3,
       targets: o.targets,
       bounds: { x0: 280, y0: y0, x1: 2000, y1: y1 },
-      inbounds: inbounds, exits: exits, extraNodes: extraNodes,
+      inbounds: inbounds, exits: exits, extraNodes: extraNodes, links: links,
       stations: stations, throats: throats, plan: plan
     });
     lv.real = o.real;

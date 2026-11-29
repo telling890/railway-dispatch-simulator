@@ -1040,7 +1040,7 @@
 
       var lines = [];
       var head = tr.name;
-      var sub = destTxt + (dueTxt ? '  ' + dueTxt : '');
+      var sub = destTxt + (tr.turn ? ' · 折返' : '') + (dueTxt ? '  ' + dueTxt : '');
       var size1 = 13, size2 = 10.5;
       var w1 = head.length * 8.1 + 18;
       var w2 = sub.length * 6.9 + 14;

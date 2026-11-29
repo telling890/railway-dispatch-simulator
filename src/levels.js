@@ -229,7 +229,8 @@
       });
       lv.trains.push({
         name: it.id, cls: it.cls, cars: it.cars || (it.cls === 'IC' ? 4 : 3),
-        from: it.from, at: it.at, speed: spd, stops: stops, tip: it.tip || null
+        from: it.from, at: it.at, speed: spd, stops: stops, tip: it.tip || null,
+        turn: !!it.turn, turnExit: it.turnExit || null
       });
     });
 
