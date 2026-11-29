@@ -428,3 +428,34 @@ body.menu-mode #topbar,body.menu-mode #bottombar,body.menu-mode #trainpanel{
 .ap-note{margin-top:8px;font-size:9.5px;line-height:1.65;color:var(--dim2)}
 .ap-tip{font-size:10px;line-height:1.7;color:var(--dim2)}
 .ap-tip b{color:var(--acc);font-weight:700}
+
+
+/* ============================================================
+   可接合同
+   ============================================================ */
+.tp-offers{
+  border-bottom:1px solid rgba(255,207,92,.26);
+  background:linear-gradient(180deg,rgba(58,44,16,.55),rgba(20,18,10,.35));
+  padding:6px 6px 7px;
+}
+.of-head{display:flex;align-items:baseline;justify-content:space-between;
+  padding:0 4px 5px;font-size:10px;letter-spacing:.18em;color:var(--gold);font-weight:800}
+.of-sub{font-size:9px;letter-spacing:.06em;color:var(--dim2);font-weight:600}
+.ofrow{
+  display:flex;align-items:center;gap:6px;padding:5px 6px;margin-bottom:4px;border-radius:2px;
+  background:rgba(60,46,16,.5);border:1px solid rgba(255,207,92,.22);border-left:2px solid var(--gold);
+}
+.ofrow .oi{flex:1 1 auto;min-width:0}
+.ofrow .on-n{font-family:var(--mono);font-size:11.5px;font-weight:700;color:#fff4d4;
+  display:flex;align-items:center;gap:5px}
+.ofrow .on-d{font-size:9.5px;color:#c9b98c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.ofrow .on-m{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--gold);white-space:nowrap}
+.ofrow .ttl{font-family:var(--mono);font-size:9px;color:#a9946a;margin-top:1px}
+.ofrow .ttl.urgent{color:var(--bad)}
+.ofrow button{
+  padding:3px 7px;font-size:10px;cursor:pointer;border-radius:2px;font-family:var(--sans);
+  border:1px solid rgba(255,207,92,.4);background:rgba(70,54,20,.8);color:#ffe9b0;transition:.12s;
+}
+.ofrow button:hover{background:rgba(110,84,28,.95);color:#fff}
+.ofrow button.no{border-color:var(--line);background:rgba(20,30,44,.7);color:var(--dim)}
+.ofrow button.no:hover{background:rgba(40,30,30,.9);color:#ffb9c0;border-color:rgba(255,90,106,.5)}

@@ -52,6 +52,11 @@
     lv.stations.forEach(function (st) { this.occ[st.id] = Object.create(null); }, this);
     this.uid = 0;
     this.rules = [];          // 自动进路规则
+    this.offers = [];         // 可接合同
+    this._offerSeq = 0;
+    this._offeredKeys = Object.create(null);
+    this.contractsDone = 0;
+    this.contractMoney = 0;
     this._autoId = 0;
     this.spent = 0;           // 用于统计本关投入
 
@@ -337,6 +342,7 @@
     this.clock += h;
     this.t += h;
     this.spawnDue();
+    this.pumpOffers(h);
     this.updateLanes(h);
     this.updateTrains(h);
     this.applyAutomation(h);
@@ -488,6 +494,85 @@
       t.waitT = 0;
       this.emit('blocked', t);
     }
+  };
+
+  /* ---------------------------- 可接合同 ---------------------------- */
+  P.pumpOffers = function (h) {
+    var defs = this.lv.offers || [];
+    for (var i = 0; i < defs.length; i++) {
+      var d = defs[i];
+      if (this._offeredKeys[d.key]) continue;
+      if (this.t >= d.offerAt) {
+        this._offeredKeys[d.key] = true;
+        this.offers.push({
+          id: ++this._offerSeq, key: d.key, def: d,
+          ttl: 46, state: 'open'
+        });
+        this.emit('offer', d);
+      }
+    }
+    for (var k = this.offers.length - 1; k >= 0; k--) {
+      var o = this.offers[k];
+      if (o.state !== 'open') continue;
+      o.ttl -= h;
+      if (o.ttl <= 0) {
+        o.state = 'expired';
+        this.offers.splice(k, 1);
+        this.emit('offerExpire', o.def);
+      }
+    }
+  };
+
+  P.openOffers = function () {
+    var out = [];
+    for (var i = 0; i < this.offers.length; i++) {
+      if (this.offers[i].state === 'open') out.push(this.offers[i]);
+    }
+    return out;
+  };
+
+  P.acceptOffer = function (id) {
+    for (var i = 0; i < this.offers.length; i++) {
+      var o = this.offers[i];
+      if (o.id !== id || o.state !== 'open') continue;
+      o.state = 'taken';
+      this.offers.splice(i, 1);
+      var tr = this.spawnOffer(o.def);
+      this.emit('accept', { def: o.def, train: tr });
+      return tr;
+    }
+    return null;
+  };
+
+  P.declineOffer = function (id) {
+    for (var i = 0; i < this.offers.length; i++) {
+      if (this.offers[i].id !== id) continue;
+      var o = this.offers[i];
+      o.state = 'declined';
+      this.offers.splice(i, 1);
+      this.emit('decline', o.def);
+      return true;
+    }
+    return false;
+  };
+
+  /** 按"现在"重排时刻 → 生成列车 */
+  P.spawnOffer = function (def) {
+    var self = this;
+    var train = {
+      name: def.name, cls: def.cls, cars: def.cars, from: def.from,
+      speed: (this.lv.speed[def.cls] || 92),
+      at: this.t,
+      stops: def.stops.map(function (sc) {
+        return {
+          st: sc.st, plat: sc.plat, node: sc.node, thru: !!sc.thru,
+          due: self.clock + sc.offset, dwell: sc.dwell
+        };
+      })
+    };
+    var tr = this.spawnAt(train);
+    if (tr) tr.contract = { reward: def.reward, key: def.key };
+    return tr;
   };
 
   /* ---------------------------- 自动进路 ---------------------------- */
@@ -666,6 +751,18 @@
       else { res.money = -Math.round(base * 0.7); res.tag = '严重晚点 ' + U.fmtDurCN(late); res.kind = 'severe'; this.addStrike(t, '严重晚点'); }
     }
 
+    if (t.contract && !t.contract.done) {
+      var bonus = 0;
+      if (res.kind === 'ok') bonus = t.contract.reward;
+      else if (res.kind === 'late' || res.kind === 'alt') bonus = Math.round(t.contract.reward * 0.45);
+      if (bonus > 0) {
+        res.money += bonus;
+        res.tag += ' · 合同 +' + bonus;
+        this.contractMoney += bonus;
+      }
+      t.contract.done = true;
+      this.contractsDone++;
+    }
     if (this.autoAssist && res.money > 0) res.money = Math.round(res.money * 0.6);
     this.money += res.money;
     t.arrived = res;

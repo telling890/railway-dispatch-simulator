@@ -49,7 +49,7 @@
     return makeLevel({
       id: 'kmn', idx: 1, chapter: '第一章 · 起步',
       name: '昆明北', en: 'KUNMING NORTH',
-      clock0: 7 * 3600 + 20 * 60, slack: 26, targets: [1900, 2700, 3400],
+      clock0: 7 * 3600 + 20 * 60, slack: 26, extraOffers: 2, targets: [1900, 2700, 3400],
       desc: '米轨正线上的老站。三股到发线、一条咽喉，中间还有一条不靠站的通过线。',
       hint: '直通列车必须走中间的通过线，不能进站台。',
 
@@ -95,7 +95,7 @@
     return makeLevel({
       id: 'km', idx: 3, chapter: '第二章 · 进阶',
       name: '昆明', en: 'KUNMING',
-      clock0: 16 * 3600 + 10 * 60, slack: 17, targets: [3000, 5000, 6600],
+      clock0: 16 * 3600 + 10 * 60, slack: 17, extraOffers: 3, targets: [3000, 5000, 6600],
       desc: '成昆线与沪昆线在站外合流，六条到发线加一条通过线。两条线抢同一条正线，先来后到。',
       hint: '两条线共用一条正线：一侧的进路没出清，另一侧就排不进去。',
 
@@ -155,7 +155,7 @@
     return makeLevel({
       id: 'kms', idx: 5, chapter: '第三章 · 高难',
       name: '昆明南', en: 'KUNMING SOUTH',
-      clock0: 10 * 3600 + 40 * 60, slack: 15, targets: [4800, 7200, 9500],
+      clock0: 10 * 3600 + 40 * 60, slack: 15, extraOffers: 4, targets: [4800, 7200, 9500],
       desc: '高铁枢纽：八条到发线分上下两组，两组咽喉完全独立，互不干扰。',
       hint: '上下两组咽喉彼此独立——两边同时放行才不会堵。',
 
@@ -213,7 +213,7 @@
     return makeLevel({
       id: 'ber', idx: 7, chapter: '第四章 · 国际',
       name: '柏林中央', en: 'BERLIN HAUPTBAHNHOF',
-      clock0: 8 * 3600 + 5 * 60, slack: 15, targets: [6200, 9200, 11400],
+      clock0: 8 * 3600 + 5 * 60, slack: 15, extraOffers: 4, targets: [6200, 9200, 11400],
       desc: 'Berlin Hbf：南北向与东西向四条线在此交汇，上下两组咽喉各由两条线喂车。',
       hint: '同一组咽喉的两条线会互相堵；上下两组可以并行。',
 
@@ -287,7 +287,7 @@
     return makeLevel({
       id: 'tyo', idx: 8, chapter: '第四章 · 国际',
       name: '东京', en: 'TOKYO',
-      clock0: 7 * 3600 + 30 * 60, slack: 14, targets: [7800, 11000, 14600],
+      clock0: 7 * 3600 + 30 * 60, slack: 14, extraOffers: 5, targets: [7800, 11000, 14600],
       desc: '新干线三台、在来线五台，两组咽喉各管一头。车流密到几乎没有喘息——这是最后一关。',
       hint: '上半组只有三条到发线，很容易占满；该改站台就改。',
 

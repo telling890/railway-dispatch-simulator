@@ -106,6 +106,7 @@
       this.el.tpSub.textContent = sim.trains.filter(function (t) { return t.st !== 'done'; }).length + ' 列在途';
 
       this.updateRows(sim);
+      this.renderOffers(sim);
       if (this.screen !== undefined && !$('autopanel').classList.contains('hidden')) this.renderAuto(sim);
     },
 
@@ -287,6 +288,52 @@
       h.style.top = Math.max(8, y) + 'px';
     },
 
+    /* ---------------------------- 可接合同 ---------------------------- */
+    renderOffers: function (sim) {
+      var box = $('offerBox'), list = $('offerList');
+      if (!box || !list) return;
+      var offs = sim.openOffers();
+      if (!offs.length) {
+        box.classList.add('hidden');
+        this._offSig = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      var sig = offs.map(function (o) {
+        return o.id + ':' + Math.ceil(o.ttl) + ':' + o.state;
+      }).join(',');
+      if (sig === this._offSig) return;
+      this._offSig = sig;
+
+      list.innerHTML = '';
+      var self = this;
+      offs.forEach(function (o) {
+        var d = o.def;
+        var st = sim.lv.stMap[d.stops[0].st];
+        var cls = TD.CLASS_INFO[d.cls] || { label: '通勤', color: '#5fd8f5' };
+        var row = document.createElement('div');
+        row.className = 'ofrow';
+        row.innerHTML =
+          '<div class="oi">' +
+            '<div class="on-n"><span style="color:' + cls.color + '">●</span>' + U.esc(d.name) +
+              '<span style="font-size:9px;color:#a9946a;font-weight:600">' + cls.label + '</span></div>' +
+            '<div class="on-d">' + U.esc(st ? st.name : '') + ' · ' + (d.stops[0].plat) + ' 站台</div>' +
+            '<div class="ttl' + (o.ttl < 12 ? ' urgent' : '') + '">' + Math.ceil(o.ttl) + 's 后失效</div>' +
+          '</div>' +
+          '<div style="text-align:right">' +
+            '<div class="on-m">¥' + U.fmtNum(d.reward) + '</div>' +
+          '</div>' +
+          '<button class="yes">接</button><button class="no">拒</button>';
+        row.querySelector('.yes').addEventListener('click', function () {
+          TD.UI.hooks.onOfferAccept && TD.UI.hooks.onOfferAccept(o.id);
+        });
+        row.querySelector('.no').addEventListener('click', function () {
+          TD.UI.hooks.onOfferDecline && TD.UI.hooks.onOfferDecline(o.id);
+        });
+        list.appendChild(row);
+      });
+    },
+
     /* ---------------------------- 自动进路面板 ---------------------------- */
     toggleAuto: function () {
       var p = $('autopanel');
@@ -428,6 +475,7 @@
         '<div class="rrow"><span class="rk">运营收益</span><span class="rv ' + (sim.money >= 0 ? 'good' : 'bad') + '">' + U.fmtNum(sim.money) + '</span></div>' +
         '<div class="rrow"><span class="rk">准点服务</span><span class="rv good">' + sim.onTime + '</span></div>' +
         '<div class="rrow"><span class="rk">晚点</span><span class="rv ' + (sim.lateCount ? 'bad' : '') + '">' + sim.lateCount + '</span></div>' +
+        '<div class="rrow"><span class="rk">完成合同</span><span class="rv ' + (sim.contractsDone ? 'good' : '') + '">' + sim.contractsDone + '</span></div>' +
         '<div class="rrow"><span class="rk">站台变更</span><span class="rv">' + sim.altCount + '</span></div>' +
         '<div class="rrow"><span class="rk">调度失误</span><span class="rv ' + (sim.strikes ? 'bad' : '') + '">' + sim.strikes + '</span></div>' +
         '<div class="rrow"><span class="rk">三星目标</span><span class="rv">' + U.fmtNum(sim.lv.targets[2]) + '</span></div>';

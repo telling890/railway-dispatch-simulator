@@ -186,6 +186,48 @@
       });
     });
 
+    /* ---- 可接合同（额外列车，玩家自行决定接不接）---- */
+    lv.offers = [];
+    (function buildOffers() {
+      var cnt = cfg.extraOffers || 0;
+      if (!cnt) return;
+      var dur = 220;
+      for (var q = 0; q < lv.trains.length; q++) {
+        var st0 = lv.trains[q].stops[lv.trains[q].stops.length - 1];
+        dur = Math.max(dur, st0.due - cfg.clock0 - 20);
+      }
+      var reward = { Com: 380, Reg: 520, IC: 900 };
+      var ib = cfg.inbounds[0];
+      for (var i = 0; i < cnt; i++) {
+        var cls = ['Com', 'Reg', 'IC', 'Com', 'Reg', 'IC'][i % 6];
+        var at = 46 + i * Math.max(34, (dur - 60) / Math.max(1, cnt));
+        // 选一个有站台的站场
+        var st = lv.stations.length > 1 ? lv.stations[lv.stations.length - 1] : lv.stations[0];
+        var nos = (lv.reach[ib.id] || {})[st.id] || [];
+        var cand = nos.filter(function (x) { return x > 0; });
+        if (!cand.length) continue;
+        var plat = cand[i % cand.length];
+        var spd = lv.speed[cls] || 92;
+        var seq = g.path(ib.node, st.platsByNo[plat].node) || [];
+        var offset = (ib.sigX - ib.x0) / spd + g.seqLen(seq) / spd + lv.slack;
+        var pre = cls === 'IC' ? 'X' : cls === 'Reg' ? 'R' : 'C';
+        lv.offers.push({
+          key: 'off' + (i + 1),
+          at: at,
+          offerAt: at - 28,
+          cls: cls,
+          cars: cls === 'IC' ? 4 : 3,
+          reward: reward[cls] || 500,
+          name: pre + (cls === 'IC' ? '4' : cls === 'Reg' ? '2' : '1') + (900 + i * 7),
+          from: ib.id,
+          stops: [{
+            st: st.id, plat: plat, node: st.platsByNo[plat].node, thru: false,
+            offset: offset, dwell: lv.dwell[cls] || 26
+          }]
+        });
+      }
+    })();
+
     return lv;
   }
 
@@ -196,7 +238,7 @@
     return makeLevel({
       id: 'l1', idx: 2, chapter: '第一章 · 起步',
       name: '韦克菲尔德', en: 'WAKEFIELD',
-      clock0: 8 * 3600, slack: 16, targets: [2900, 3900, 4400],
+      clock0: 8 * 3600, slack: 16, extraOffers: 2, targets: [2900, 3900, 4400],
       desc: '西端小站的午后车流。三道站台、一条咽喉，先从这里学会「选中列车 → 点站台放行」。',
       hint: '点击闪烁的站台即可放行。两列车不能同时占用同一条咽喉。',
 
@@ -239,7 +281,7 @@
     return makeLevel({
       id: 'l2', idx: 4, chapter: '第二章 · 进阶',
       name: '西端 · 中央', en: 'WEST END · CENTRAL',
-      clock0: 17 * 3600 + 30 * 60, slack: 18, targets: [7000, 8700, 9600],
+      clock0: 17 * 3600 + 30 * 60, slack: 18, extraOffers: 3, targets: [7000, 8700, 9600],
       desc: '两座站场、九个站台，还有一条不靠站的通过线。城际要直通，通勤要停站。',
       hint: '「通过」列车不得进站台，必须排入中央站中间的通过线。',
 
@@ -298,7 +340,7 @@
     return makeLevel({
       id: 'l3', idx: 6, chapter: '第三章 · 高难',
       name: '北京站咽喉', en: 'BEIJING THROAT',
-      clock0: 6 * 3600 + 50 * 60, slack: 13, targets: [6100, 7800, 8900],
+      clock0: 6 * 3600 + 50 * 60, slack: 13, extraOffers: 3, targets: [6100, 7800, 8900],
       desc: '上下行两条咽喉同时作业，六条到发线连成一片。1:1 复原的站场图，也是最硬的一关。',
       hint: '上下行咽喉彼此独立，可以同时放行两列车——把两条干线都喂满。',
 

@@ -36,6 +36,8 @@
       onHoverTrain: function (t) { App.rowHover = t; },
       onAuto: function () {},
       onRuleBuy: function (stId, platNo, kind) { buyRule(stId, platNo, kind); },
+      onOfferAccept: function (id) { acceptOffer(id); },
+      onOfferDecline: function (id) { declineOffer(id); },
       onRuleToggle: function (id) {
         if (!App.sim) return;
         var r = App.sim.toggleRule(id);
@@ -263,6 +265,27 @@
       }
     }
     TD.UI.update(App.sim, U.now(), true);
+  }
+
+  /** 接单 */
+  function acceptOffer(id) {
+    var sim = App.sim;
+    if (!sim) return;
+    var tr = sim.acceptOffer(id);
+    if (!tr) return;
+    TD.Sound.sell();
+    TD.UI.toast('已接单：' + tr.name + '　¥' + U.fmtNum(tr.contract.reward), 'gold', '合同');
+    TD.UI.update(sim, U.now(), true);
+  }
+
+  /** 拒单 */
+  function declineOffer(id) {
+    var sim = App.sim;
+    if (!sim) return;
+    if (sim.declineOffer(id)) {
+      TD.Sound.click();
+      TD.UI.update(sim, U.now(), true);
+    }
   }
 
   /** 购买自动进路规则 */
@@ -667,6 +690,15 @@
           break;
         case 'blocked':
           TD.UI.toast(d.name + ' 等待出站进路', 'warn');
+          break;
+        case 'offer':
+          TD.Sound.dwell();
+          TD.UI.toast('新合同：' + d.name + '　¥' + U.fmtNum(d.reward) + '　（右侧「可接合同」）', 'gold', '报价');
+          TD.UI.el.panel.classList.remove('hidden');
+          if (TD.UI.el.btnList) $('btnList').classList.add('on');
+          break;
+        case 'offerExpire':
+          TD.UI.toast('合同过期：' + d.name, 'warn');
           break;
       }
     }
