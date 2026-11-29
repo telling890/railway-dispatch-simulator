@@ -15,7 +15,7 @@
   var FACE_GAP = 100;       // 相邻到发线间距
   var FIELD_GAP = 150;      // 场与场之间的净空
   var PLAT_X = 1180, RECT_W = 210;
-  var SIG_X = 500, EXIT_X = 1720, SLOPE = 0.42;
+  var SIG_X = 300, EXIT_X = 1940, SLOPE = 0.42;
 
   /**
    * 多场真实车站
@@ -28,7 +28,8 @@
 
     o.fields.forEach(function (fd) {
       var above = fd.above || 0, below = fd.below || 0;
-      var trunk = cursorY + above * FACE_GAP + FACE_GAP;
+      var FG = fd.gap || FACE_GAP;
+      var trunk = cursorY + above * FG + FG;
       var stIdEarly = o.id + '_' + fd.key;
       var plats = [], no = 0, i;
       // 真实编号：正线 I / II；上行侧 4、6、8…；下行侧 3、5、7…
@@ -36,7 +37,7 @@
       for (i = above; i >= 1; i--) {
         no++; upN++;
         plats.push({
-          no: no, y: trunk - FACE_GAP * i,
+          no: no, y: trunk - FG * i,
           trackNo: String(4 + (upN - 1) * 2),
           isd: fd.key + '-u' + Math.floor((above - i) / 2)
         });
@@ -44,7 +45,7 @@
       for (i = 1; i <= below; i++) {
         no++; dnN++;
         plats.push({
-          no: no, y: trunk + FACE_GAP * i,
+          no: no, y: trunk + FG * i,
           trackNo: String(3 + (dnN - 1) * 2),
           isd: fd.key + '-d' + Math.floor((i - 1) / 2)
         });
@@ -58,7 +59,7 @@
       layout.push({
         fd: fd, key: fd.key, trunk: trunk, plats: plats, stId: stIdEarly
       });
-      cursorY = trunk + Math.max(1, below) * FACE_GAP + FIELD_GAP;
+      cursorY = trunk + Math.max(1, below) * FG + FIELD_GAP;
     });
 
     var yAll = [];
@@ -191,12 +192,14 @@
       name: '上海虹桥', en: 'SHANGHAI HONGQIAO', plate: 'teal',
       clock0: 8 * 3600 + 10 * 60, slack: 16, trains: 30, gap: 10.5, extraOffers: 4,
       targets: [6900, 9800, 11340],
-      real: '真实 16 站台 / 30 到发线，高速场 + 综合场；本关 8 个站台面',
-      desc: '京沪与沪昆两条高铁在这里汇聚。上高速场跑动车组，下综合场接城际与普速，两场同时放行才不堵。',
+      real: '真实 16 站台 / 30 股道：高速场 10 台 19 线（9、10 道为正线）、综合场 6 台 11 线',
+      desc: '京沪、沪昆两条高铁在这里汇聚。高速场 19 股道跑动车组，综合场 11 股道接城际与沪苏湖，两场各走各的咽喉。',
       hint: '场与场互不连通：同一场里的进路才会互相锁死。',
       fields: [
-        { key: 'gs', name: '高速场', en: 'HSR', above: 2, below: 2, fromLabel: '京沪高铁 到达', toLabel: '高速场 出站' },
-        { key: 'zh', name: '综合场', en: 'MIXED', above: 2, below: 2, fromLabel: '沪昆高铁 到达', toLabel: '综合场 出站' }
+        { key: 'gs', name: '高速场', en: 'HSR', above: 9, below: 9, gap: 78, swGap: 26,
+          fromLabel: '京沪 / 沪昆高铁 到达', toLabel: '高速场 出站' },
+        { key: 'zh', name: '综合场', en: 'MIXED', above: 5, below: 5, gap: 92, swGap: 30,
+          fromLabel: '沪宁城际 / 沪苏湖 到达', toLabel: '综合场 出站' }
       ]
     });
   }
@@ -211,17 +214,42 @@
       name: '广州南', en: 'GUANGZHOU SOUTH', plate: 'tan',
       clock0: 16 * 3600, slack: 15, trains: 32, gap: 10, extraOffers: 4,
       targets: [7500, 10600, 12290],
-      real: '真实 15 站台 / 28 到发线，京广场 + 广深港场；本关 8 个站台面',
+      real: '真实 15 站台 / 28 股道：京广场 16 股道、广深港场 12 股道',
       desc: '华南最大的高铁枢纽。京广高铁从北面来、广深港从南面来，两场各走各的咽喉，正线是共用通道。',
       hint: '车流最密的一关：先放快车，慢车让一让。',
       fields: [
-        { key: 'jg', name: '京广场', en: 'JINGGUANG', above: 2, below: 2, fromLabel: '京广高铁 到达', toLabel: '京广场 出站' },
-        { key: 'gh', name: '广深港场', en: 'GSH', above: 2, below: 2, fromLabel: '广深港 到达', toLabel: '广深港场 出站' }
+        { key: 'jg', name: '京广场', en: 'JINGGUANG', above: 8, below: 7, gap: 84, swGap: 27,
+          fromLabel: '京广高铁 到达', toLabel: '京广场 出站' },
+        { key: 'gh', name: '广深港场', en: 'GSH', above: 6, below: 5, gap: 92, swGap: 32,
+          fromLabel: '广深港 到达', toLabel: '广深港场 出站' }
+      ]
+    });
+  }
+
+
+  /* ============================================================
+     昆明南 —— 16 站台 / 30 股道（沪昆场 16 + 云桂场 14）
+     ============================================================ */
+  function buildKunmingSouthNew() {
+    return fieldStation({
+      id: 'kms', idx: 7, chapter: '第三章 · 高难',
+      name: '昆明南', en: 'KUNMING SOUTH', plate: 'teal',
+      clock0: 10 * 3600 + 40 * 60, slack: 15, trains: 30, gap: 10, extraOffers: 4,
+      targets: [7600, 10800, 12600],
+      real: '真实 16 站台 / 30 股道：沪昆场 16 股道、云桂场 14 股道',
+      desc: '沪昆高铁与云桂铁路在这里分场作业。沪昆场 16 股道、云桂场 14 股道，两组咽喉完全独立。',
+      hint: '两组咽喉互不干扰，两边同时放行才不会堵。',
+      fields: [
+        { key: 'hk', name: '沪昆场', en: 'HUKUN', above: 8, below: 7, gap: 84, swGap: 27,
+          fromLabel: '沪昆高铁 到达', toLabel: '沪昆场 出站' },
+        { key: 'yg', name: '云桂场', en: 'YUNGUI', above: 7, below: 6, gap: 88, swGap: 29,
+          fromLabel: '云桂铁路 到达', toLabel: '云桂场 出站' }
       ]
     });
   }
 
   TD.addLevel(3, buildBeijingSouth);
+  TD.addLevel(7, buildKunmingSouthNew);
   TD.addLevel(4, buildHongqiao);
   TD.addLevel(6, buildGuangzhouSouth);
 })(window);

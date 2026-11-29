@@ -445,7 +445,7 @@
   TD.addLevel(0, buildTut);
   TD.addLevel(1, buildKunmingNorth);
   TD.addLevel(2, buildKunming);
-  TD.addLevel(7, buildKunmingSouth);
+  // 已由 levels-cn 的真实站场取代：TD.addLevel(7, buildKunmingSouth);
   TD.addLevel(8, buildCorridor);
   // 已下线（只保留中国站场）：TD.addLevel(8, buildBerlin);
   // 已下线（只保留中国站场）：TD.addLevel(9, buildTokyo);

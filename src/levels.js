@@ -13,7 +13,7 @@
      ------------------------------------------------------------ */
   function fan(g, o) {
     var slope = o.slope === undefined ? 1 : o.slope;
-    var gap = 34;
+    var gap = o.swGap || 34;      // 大场用更密的岔距
 
     /* 1) 每条支线先按设计坡度算出开关位置（swX） */
     var items = o.targets.map(function (t) {

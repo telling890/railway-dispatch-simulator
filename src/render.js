@@ -414,7 +414,7 @@
         minY = Math.min(minY, st.platforms[k].y);
         maxY = Math.max(maxY, st.platforms[k].y);
       }
-      var pad = 34 * lw;
+      var pad = 52 * lw;
       var x = st.platX - st.rectW / 2 - 34;
       var y = minY - pad, w = st.rectW + 68, h = (maxY - minY) + pad * 2 + 6 * lw;
       var hall = ctx.createLinearGradient(0, y, 0, y + h);
@@ -590,7 +590,7 @@
       if (!st.platforms.length) continue;
       var minY = Infinity;
       for (var k = 0; k < st.platforms.length; k++) minY = Math.min(minY, st.platforms[k].y);
-      var px = st.platX, py = minY - 46;
+      var px = st.platX, py = minY - 62;
       var tan = st.plate === 'tan';
       var bw = Math.max(108, st.name.length * 19 + 34), bh = 28;
       var x = px - bw / 2, y = py - bh / 2;
@@ -980,6 +980,8 @@
     }
     for (var e = 0; e < this.lv.exits.length; e++) {
       var ex = this.lv.exits[e];
+      var exp0 = cam.toScreen(ex.x, ex.y);
+      if (exp0.x < -80 || exp0.x > this.w + 80) continue;
       me.drawText(ctx, ex.label, ex.x + 130, ex.y - 24, {
         size: 10, weight: 600, color: 'rgba(120,150,185,.6)', align: 'center', spacing: 2
       });
