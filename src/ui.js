@@ -106,6 +106,7 @@
       this.el.tpSub.textContent = sim.trains.filter(function (t) { return t.st !== 'done'; }).length + ' 列在途';
 
       this.updateRows(sim);
+      this.renderTracks(sim);
       this.renderOffers(sim);
       if (TD && TD.App && $('ttpanel') && !$('ttpanel').classList.contains('hidden')) this.renderTimetable(sim);
       if (this.screen !== undefined && !$('autopanel').classList.contains('hidden')) this.renderAuto(sim);
@@ -145,6 +146,28 @@
     },
 
     /* ---------------------------- 列车列表 ---------------------------- */
+    /* ---------------------------- 股道运用表 ---------------------------- */
+    renderTracks: function (sim) {
+      var box = $('trackTable');
+      if (!box) return;
+      var html = '<div class="tt2-head"><span>股道</span><span>站台</span><span>占用</span><span>状态</span></div>';
+      for (var si = 0; si < sim.lv.stations.length; si++) {
+        var st = sim.lv.stations[si];
+        for (var k = 0; k < st.platforms.length; k++) {
+          var pl = st.platforms[k];
+          var occ = sim.occupant(st.id, pl.no);
+          var rowCls = occ ? (occ.st === 'dwell' ? 'occ' : 'run') : 'free';
+          var stTxt = occ ? (occ.st === 'dwell' ? '停站' : '占用') : '空闲';
+          html += '<div class="tt2-row ' + rowCls + '">' +
+            '<span class="g">' + U.esc(pl.trackNo || pl.no) + '</span>' +
+            '<span class="p">' + (pl.islNo || '') + '</span>' +
+            '<span class="n">' + (occ ? U.esc(occ.name) : '—') + '</span>' +
+            '<span class="s">' + stTxt + '</span></div>';
+        }
+      }
+      box.innerHTML = html;
+    },
+
     updateRows: function (sim) {
       var list = sim.trains.filter(function (t) { return t.st !== 'done'; });
       // 排序：待进路 → 待发车 → 运行 → 停站，再按到点时间

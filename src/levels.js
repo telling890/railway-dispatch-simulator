@@ -122,7 +122,11 @@
         g.addNode(node, sd.platX, p.y, 'plat', { st: sd.id, no: p.no });
         var pl = {
           no: p.no, node: node, y: p.y, st: sd.id, x: sd.platX,
-          x0: sd.platX - st.rectW / 2, x1: sd.platX + st.rectW / 2
+          x0: sd.platX - st.rectW / 2, x1: sd.platX + st.rectW / 2,
+          // 真实编号体系：股道号 / 站台号 / 岛式分组
+          trackNo: p.trackNo || String(p.no),
+          islNo: p.islNo || 0,
+          isd: p.isd || null
         };
         st.platforms.push(pl);
         st.platsByNo[p.no] = pl;

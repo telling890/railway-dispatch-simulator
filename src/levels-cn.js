@@ -30,15 +30,30 @@
       var above = fd.above || 0, below = fd.below || 0;
       var trunk = cursorY + above * FACE_GAP + FACE_GAP;
       var plats = [], no = 0, i;
-      // 正线上方：离正线越近编号越靠前
+      // 真实编号：正线 I / II；上行侧 4、6、8…；下行侧 3、5、7…
+      var upN = 0, dnN = 0;
       for (i = above; i >= 1; i--) {
-        no++;
-        plats.push({ no: no, y: trunk - FACE_GAP * i, isd: fd.key + '-u' + Math.floor((above - i) / 2) });
+        no++; upN++;
+        plats.push({
+          no: no, y: trunk - FACE_GAP * i,
+          trackNo: String(4 + (upN - 1) * 2),
+          isd: fd.key + '-u' + Math.floor((above - i) / 2)
+        });
       }
       for (i = 1; i <= below; i++) {
-        no++;
-        plats.push({ no: no, y: trunk + FACE_GAP * i, isd: fd.key + '-d' + Math.floor((i - 1) / 2) });
+        no++; dnN++;
+        plats.push({
+          no: no, y: trunk + FACE_GAP * i,
+          trackNo: String(3 + (dnN - 1) * 2),
+          isd: fd.key + '-d' + Math.floor((i - 1) / 2)
+        });
       }
+      // 站台号：同一座岛一个号
+      var islMap = Object.create(null), islSeq = 0;
+      plats.forEach(function (pl) {
+        if (!(pl.isd in islMap)) islMap[pl.isd] = ++islSeq;
+        pl.islNo = islMap[pl.isd];
+      });
       layout.push({ fd: fd, key: fd.key, trunk: trunk, plats: plats });
       cursorY = trunk + Math.max(1, below) * FACE_GAP + FIELD_GAP;
     });
@@ -106,10 +121,11 @@
       nn[cls]++;
       var thru = (i % 7 === 5);
       var turn = (i % 5 === 2);                      // 终到折返（始发车）
+      var pre = cls === 'IC' ? 'G' : cls === 'Reg' ? 'D' : 'K';
       plan.push({
         at: 3 + i * gap, cls: cls, cars: cls === 'IC' ? 4 : 3,
         from: 'in' + (i % layout.length),
-        id: cls[0] + (cls === 'IC' ? '5' : cls === 'Reg' ? '3' : '6') + U.pad2(nn[cls] * 3 + 7),
+        id: pre + (cls === 'IC' ? 1 : cls === 'Reg' ? 2 : 3) + U.pad2(nn[cls] * 3 + 7),
         turn: turn && !thru,
         turnExit: turn ? 'w' + (i % layout.length) : null,
         stops: thru ? [{ st: stId, plat: 0 }] : [{ st: stId, plat: face.no }]

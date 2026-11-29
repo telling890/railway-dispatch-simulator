@@ -534,3 +534,27 @@ body.build-mode #cv{cursor:crosshair}
   font-size:9.5px;line-height:1.6;color:var(--dim2);background:rgba(8,14,24,.6)}
 
 .arow .ak.dep{background:rgba(120,226,255,.16);color:#9fe6ff}
+
+
+/* ============================================================
+   股道运用表
+   ============================================================ */
+.tp-tracks{padding:5px 6px 6px;border-bottom:1px solid rgba(96,132,180,.24);
+  background:rgba(10,18,28,.55);max-height:158px;overflow-y:auto}
+.tp-tracks::-webkit-scrollbar{width:6px}
+.tp-tracks::-webkit-scrollbar-thumb{background:rgba(96,132,180,.28);border-radius:4px}
+.tt2-head,.tt2-row{display:grid;grid-template-columns:38px 30px 1fr 40px;gap:5px;align-items:center;
+  font-size:10px;padding:2.5px 3px;border-radius:2px}
+.tt2-head{font-size:8.5px;letter-spacing:.14em;color:var(--dim2);font-weight:700;padding-bottom:4px}
+.tt2-row{border-left:2px solid transparent}
+.tt2-row:nth-child(even){background:rgba(255,255,255,.02)}
+.tt2-row .g{font-family:var(--mono);font-weight:800;color:#9fc4e6;text-align:center}
+.tt2-row .p{font-family:var(--mono);color:var(--dim2);text-align:center}
+.tt2-row .n{font-family:var(--mono);color:#c6d8ea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt2-row .s{font-size:9.5px;color:var(--dim2);text-align:right}
+.tt2-row.free{border-left-color:rgba(96,132,180,.25);opacity:.72}
+.tt2-row.run{border-left-color:var(--cyan);background:rgba(20,58,74,.35)}
+.tt2-row.run .n{color:#bfeaff}
+.tt2-row.occ{border-left-color:var(--gold);background:rgba(64,50,18,.35)}
+.tt2-row.occ .n{color:#ffe3a6}
+.tt2-row.occ .s{color:#ffcf7a}

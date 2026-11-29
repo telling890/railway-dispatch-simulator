@@ -503,6 +503,13 @@
         ctx.lineTo(gx1 - 2 * lw, by + bh / 2 - 1 * lw);
         ctx.stroke();
         g[0]._island = { y: by, h: bh };
+        if (g[0].islNo) {
+          // 站台号：居中淡写在台面上，像真实的站台牌
+          this.drawText(ctx, g[0].islNo + ' 站台', (gx0 + gx1) / 2, by, {
+            size: 9 * U.clamp(this.cam.scale, 0.6, 1.2), weight: 700,
+            color: 'rgba(178,204,232,.42)', spacing: 2
+          });
+        }
       }
 
       /* ---- 2. 每个站台面：编号牌 + 占用台缘 + 高亮 ---- */
@@ -983,7 +990,7 @@
         var occ = sim.occupant(st.id, pl.no);
         var chip = pl._chip;
         if (!chip) continue;
-        me.drawText(ctx, String(pl.no), chip.cx, chip.cy, {
+        me.drawText(ctx, (pl.trackNo || String(pl.no)), chip.cx, chip.cy, {
           size: 10.5 * scale, weight: 800, mono: true,
           color: occ ? 'rgba(255,214,130,1)' : 'rgba(198,222,246,.92)'
         });
@@ -992,7 +999,7 @@
       // 通过线
       if (st.bypassNode) {
         var bn = this.lv.g.nodes[st.bypassNode];
-        me.drawText(ctx, '通过线', bn.x, bn.y, {
+        me.drawText(ctx, '正线 I / II', bn.x, bn.y, {
           size: 10 * scale, weight: 700, color: 'rgba(110,220,240,.55)', spacing: 2
         });
       }
