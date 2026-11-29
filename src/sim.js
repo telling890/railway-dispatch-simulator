@@ -456,12 +456,13 @@
 
   P.completeMove = function (t) {
     if (t.activeRoute && t.activeRoute.isShunt) {
+      var n = this.g.nodes[t.node];
+      if (n && n.st) t.plat = n.no;
       t.activeRoute = null;
       t.st = 'dwell';
       t.dwellT = 0;
-      t.dwellMax = 4;
-      t.plat = t.targetPlat;
-      if (this.occ[t.lv.stations[0].id]) { /* 占用表在 finishDwell 后重建 */ }
+      t.dwellMax = 5;
+      this.emit('shuntDone', t);
       return;
     }
 
@@ -577,15 +578,24 @@
     if (!from || from.st !== stId) return { ok: false, msg: '该车不在这座车站' };
     if (train.node === dest.node) return { ok: false, msg: '已经在这个股道上了' };
     if (this.occ[stId] && this.occ[stId][platNo]) return { ok: false, msg: platNo + ' 股道被占用' };
-    var seq = this.g.path(from.node, dest.node, { avoid: null });
-    if (!seq) return { ok: false, msg: '转线进路排不出来' };
+
+    // from 已经是节点对象，寻路要用 id
+    var seq = this.g.path(train.node, dest.node);
+    if (!seq || !seq.length) return { ok: false, msg: '转线进路排不出来' };
     if (this.conflict(seq, train.node, train)) return { ok: false, msg: '转线进路与现有进路冲突' };
 
+    var oldPlat = from.no;
     var mv = this.currentMove(train);
     this.commitRoute(train, seq, train.node, {
       kind: 'shunt', st: stId, plat: platNo, thru: false,
       node: dest.node, due: mv ? mv.due : null, dwell: 0
     }, true, dest.node, platNo);
+
+    // 占用跟着搬到新股道（旧股道立刻释放）
+    if (!this.occ[stId]) this.occ[stId] = Object.create(null);
+    delete this.occ[stId][oldPlat];
+    this.occ[stId][platNo] = train;
+    if (train.activeRoute) train.releaseAt = { st: stId, plat: platNo, d: train.activeRoute.endS };
     if (train.activeRoute) train.activeRoute.isShunt = true;
     train.shunts = (train.shunts || 0) + 1;
     train.st = 'run';

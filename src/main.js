@@ -376,6 +376,13 @@
   function dispatchSel(stId, platNo) {
     var sim = App.sim, sel = sim && sim.sel;
     if (!sel) return false;
+    if (sel.st === 'dwell') {
+      var rs = sim.shunt(sel, stId, platNo);
+      if (rs.ok) { TD.Sound.depart(); TD.UI.toast(rs.msg, 'gold', '转线作业'); sim.sel = null; }
+      else { TD.Sound.sigDeny(); TD.UI.toast(rs.msg, 'warn'); }
+      TD.UI.update(sim, U.now(), true);
+      return true;
+    }
     if (sel.st === 'lane' || sel.st === 'hold') {
       var r = sim.preRoute(sel, stId, platNo);
       if (r.ok) { TD.Sound.sigOpen(); TD.UI.toast(r.msg, 'gold', '预排进路'); sim.sel = null; }
