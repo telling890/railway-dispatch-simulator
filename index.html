@@ -126,6 +126,8 @@
   <!-- ======================= 浮层：提示 / 悬停 ======================= -->
   <div id="toasts"></div>
   <div id="hovercard"></div>
+  <!-- 故障预警 / 抢修条 -->
+  <div id="incidentbar" class="hud hidden"></div>
 
   <!-- ======================= 场切换器 ======================= -->
   <div id="fieldswitch" class="hud hidden">
@@ -201,7 +203,7 @@
   <section class="screen" id="screen-help">
     <div class="sc-inner help">
       <h2>操作说明</h2>
-      <p class="help-lead">第一次玩？先点「开始调度」→ 选关页第一张卡「调度入门」，有 9 步分步引导带你走一遍。</p>
+      <p class="help-lead">第一次玩？先点「开始调度」→ 选关页第一张卡「调度入门」，有 10 步分步引导带你走一遍。</p>
       <div class="helpgrid">
         <div class="helpcard">
           <h3>0 · 让它自己跑</h3>
@@ -229,7 +231,11 @@
           <p>图定站台被占用时，若前车很快就要发车，<b>等一等</b>往往比改站台更划算；但如果被堵很久，改停同站空闲站台（收益约八折）能救回时间。直通列车<b>不得</b>停靠站台。</p>
         </div>
         <div class="helpcard">
-          <h3>6 · 快捷键</h3>
+          <h3>6 · 设备故障与抢修</h3>
+          <p>站场会不定期发生<b>道岔卡阻 / 信号机故障</b>：受影响股道暂时无法办理新进路。屏上方会提前 8 秒预警并显示倒计时；你可以<b>改停其他股道</b>，或点<b>紧急抢修</b>花钱立刻恢复。已经排好的进路不受影响。</p>
+        </div>
+        <div class="helpcard">
+          <h3>7 · 快捷键</h3>
           <p><kbd>空格</kbd> 暂停 · <kbd>,</kbd><kbd>.</kbd> 调速 · <kbd>1</kbd>–<kbd>9</kbd> 放行到对应站台 · <kbd>F</kbd> 视角复位 · <kbd>L</kbd> 列车列表 · <kbd>M</kbd> 音效 · <kbd>H</kbd> 帮助 · <kbd>Esc</kbd> 菜单</p>
         </div>
       </div>

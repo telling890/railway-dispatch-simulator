@@ -68,6 +68,19 @@
     this.maxContracts = cfgOfMaxContracts(lv);
     this._autoId = 0;
     this.spent = 0;           // 用于统计本关投入
+    this.incidents = (lv.incidents || []).map(function (it, i) {
+      return {
+        key: it.key || ('inc' + (i + 1)),
+        at: it.at, dur: it.dur, st: it.st,
+        plats: (it.plats || []).map(Number),
+        title: it.title || '设备故障', desc: it.desc || '',
+        cost: it.cost || 0, lead: it.lead === undefined ? 8 : it.lead,
+        state: 'pending', left: it.dur, repaired: false
+      };
+    });
+    this.incidentCount = 0;   // 已发生的故障数
+    this.repairCount = 0;     // 已抢修次数
+    this.repairSpent = 0;     // 抢修支出
 
     this.lanes = Object.create(null);
     lv.inbounds.forEach(function (ib) {
@@ -87,6 +100,45 @@
   P.occupant = function (stId, platNo) {
     var o = this.occ[stId];
     return o ? (o[platNo] || null) : null;
+  };
+
+  /* ---------------------------- 设备故障 ---------------------------- */
+  P.findIncident = function (key) {
+    for (var i = 0; i < this.incidents.length; i++) {
+      if (this.incidents[i].key === key) return this.incidents[i];
+    }
+    return null;
+  };
+
+  /** 该股道当前是否被故障封锁（返回故障对象，否则 null） */
+  P.closureOf = function (stId, platNo) {
+    var pn = Number(platNo);
+    for (var i = 0; i < this.incidents.length; i++) {
+      var inc = this.incidents[i];
+      if (inc.state !== 'active' || inc.st !== stId) continue;
+      if (inc.plats.indexOf(pn) >= 0) return inc;
+    }
+    return null;
+  };
+
+  P.activeIncidents = function () {
+    var out = [];
+    for (var i = 0; i < this.incidents.length; i++) {
+      if (this.incidents[i].state === 'active') out.push(this.incidents[i]);
+    }
+    return out;
+  };
+
+  /** 即将发生、值得在 HUD 里预警的故障 */
+  P.upcomingIncidents = function () {
+    var out = [];
+    for (var i = 0; i < this.incidents.length; i++) {
+      var inc = this.incidents[i];
+      if (inc.state !== 'pending') continue;
+      if (this.t >= inc.at - inc.lead && this.t < inc.at) out.push(inc);
+    }
+    out.sort(function (a, b) { return a.at - b.at; });
+    return out;
   };
 
   /* ---------------------------- 生成 ---------------------------- */
@@ -253,6 +305,14 @@
 
     var planned = mv.thru ? wantThru : (mv.plat === platNo);
 
+    var closed = this.closureOf(stId, wantThru ? 0 : platNo);
+    if (closed) {
+      return {
+        ok: false,
+        msg: (wantThru ? '通过线' : platNo + ' 股道') + '故障封锁中（还剩 ' + Math.ceil(closed.left) + 's）'
+      };
+    }
+
     if (!wantThru) {
       var who = this.occupant(stId, platNo);
       if (who && who !== train) return { ok: false, msg: platNo + ' 站台被 ' + who.name + ' 占用' };
@@ -358,6 +418,7 @@
     this.clock += h;
     this.t += h;
     this.spawnDue();
+    this.updateIncidents(h);
     this.pumpOffers(h);
     this.applyPreRoutes();
     this.updateLanes(h);
@@ -583,6 +644,8 @@
     if (!from || from.st !== stId) return { ok: false, msg: '该车不在这座车站' };
     if (train.node === dest.node) return { ok: false, msg: '已经在这个股道上了' };
     if (this.occ[stId] && this.occ[stId][platNo]) return { ok: false, msg: platNo + ' 股道被占用' };
+    var closed = this.closureOf(stId, platNo);
+    if (closed) return { ok: false, msg: platNo + ' 股道故障封锁中（还剩 ' + Math.ceil(closed.left) + 's）' };
 
     // from 已经是节点对象，寻路要用 id
     var seq = this.g.path(train.node, dest.node);
@@ -622,6 +685,10 @@
     var st = this.lv.stMap[stId];
     if (!st) return { ok: false, msg: '未知车站' };
     var want = (platNo === 0 || platNo === 'T') ? 0 : platNo;
+    var closed = this.closureOf(stId, want);
+    if (closed) {
+      return { ok: false, msg: (want === 0 ? '通过线' : want + ' 股道') + '故障封锁中（还剩 ' + Math.ceil(closed.left) + 's）' };
+    }
     var reach = (this.lv.reach[train.lane] || {})[stId] || [];
     if (want !== 0 && reach.indexOf(want) < 0) return { ok: false, msg: '该股道从这端进不去' };
     if (train.pre && train.pre.st === stId && train.pre.plat === want) {
@@ -661,6 +728,46 @@
   };
 
   /* ---------------------------- 可接合同 ---------------------------- */
+  P.updateIncidents = function (h) {
+    for (var i = 0; i < this.incidents.length; i++) {
+      var inc = this.incidents[i];
+      if (inc.state === 'pending' && this.t >= inc.at) {
+        inc.state = 'active';
+        inc.left = inc.dur;
+        inc.startedAt = this.t;
+        this.incidentCount++;
+        this.emit('incident', inc);
+      }
+      if (inc.state === 'active') {
+        inc.left -= h;
+        if (inc.left <= 0) {
+          inc.left = 0;
+          inc.state = 'done';
+          inc.endedAt = this.t;
+          this.emit('incidentEnd', inc);
+        }
+      }
+    }
+  };
+
+  /** 紧急抢修：付费立即恢复（收益不足则无法抢修） */
+  P.repairIncident = function (key) {
+    var inc = this.findIncident(key);
+    if (!inc || inc.state !== 'active') return { ok: false, msg: '该故障已经恢复' };
+    if (this.money < inc.cost) {
+      return { ok: false, msg: '运营收益不足：抢修需要 ¥' + U.fmtNum(inc.cost) };
+    }
+    this.money -= inc.cost;
+    this.repairSpent += inc.cost;
+    this.repairCount++;
+    inc.state = 'done';
+    inc.left = 0;
+    inc.repaired = true;
+    inc.endedAt = this.t;
+    this.emit('incidentRepair', inc);
+    return { ok: true, msg: '抢修完成：' + inc.title + '　¥-' + U.fmtNum(inc.cost) };
+  };
+
   P.pumpOffers = function (h) {
     var defs = this.lv.offers || [];
     for (var i = 0; i < defs.length; i++) {
@@ -824,31 +931,34 @@
       if (!mv || mv.kind !== 'stop') continue;
       var need = mv.thru ? 0 : mv.plat;
 
-      var hit = null;
+      var routeRule = null, altRule = null;
       for (var k = 0; k < this.rules.length; k++) {
         var r = this.rules[k];
         if (!r.on || r.st !== mv.st) continue;
-        if (r.kind === 'route' && r.plat === need) { hit = r; break; }
-        if (r.kind === 'alt') { hit = r; break; }
+        if (r.kind === 'route' && r.plat === need) routeRule = r;
+        if (r.kind === 'alt') altRule = r;
       }
-      if (!hit) { t._autoT = 0; continue; }
+      if (!routeRule && !altRule) { t._autoT = 0; continue; }
 
       // 留一点点"反应时间"，让玩家看得见系统在工作
       t._autoT = (t._autoT || 0) + h;
       if (t._autoT < 0.7) continue;
       t._autoT = 0;
 
-      if (hit.kind === 'route') {
-        var res = this.routeTo(t, mv.st, need);
-        if (res.ok) this.emit('auto', { train: t, rule: hit });
-      } else {
-        var res2 = this.routeTo(t, mv.st, need);
-        if (res2.ok) { this.emit('auto', { train: t, rule: hit }); continue; }
+      /* 1) 先按图定股道排；买过自动进站、或买过"被占/故障时改停"都可以走这一步 */
+      var res = this.routeTo(t, mv.st, need);
+      if (res.ok) {
+        this.emit('auto', { train: t, rule: routeRule || altRule });
+        continue;
+      }
+
+      /* 2) 自动进站规则只认图定股道；改停规则可以兜底找同站其它空闲股道 */
+      if (altRule) {
         var reach = (this.lv.reach[t.lane] || {})[mv.st] || [];
         for (var q = 0; q < reach.length; q++) {
-          if (!reach[q]) continue;
+          if (!reach[q] || reach[q] === need) continue;
           var res3 = this.routeTo(t, mv.st, reach[q]);
-          if (res3.ok) { this.emit('auto', { train: t, rule: hit }); break; }
+          if (res3.ok) { this.emit('auto', { train: t, rule: altRule }); break; }
         }
       }
     }
@@ -1038,9 +1148,10 @@
     var fromNode = train.node;
     var seq = this.g.path(fromNode, destNode);
     if (!seq) return { ok: false, pts: null, reason: '无进路' };
+    var closed = this.closureOf(stId, wantThru ? 0 : platNo);
     return {
-      ok: true, pts: this.g.seqPoints(seq, fromNode), len: this.g.seqLen(seq),
-      blocker: this.conflict(seq, fromNode, train)
+      ok: !closed, pts: this.g.seqPoints(seq, fromNode), len: this.g.seqLen(seq),
+      blocker: this.conflict(seq, fromNode, train), closed: closed || null
     };
   };
 

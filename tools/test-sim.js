@@ -51,10 +51,11 @@ function playLevel(idx, opts = {}) {
         if (mv.thru) tried = [0];
         else {
           tried = [mv.plat];
-          // 图定站台占用太久 → 改停
+          // 图定股道占着、或者正赶上设备故障 → 立即改停其它可达股道
           const occ = sim.occupant(mv.st, mv.plat);
           const late = sim.clock - mv.due;
-          if (occ && late > 25) {
+          const closed = sim.closureOf(mv.st, mv.plat);
+          if (closed || (occ && late > 25)) {
             const reach = (lv.reach[t.from] || {})[mv.st] || [];
             for (const p of reach) if (p !== 0 && p !== mv.plat) tried.push(p);
           }
@@ -81,6 +82,7 @@ function playLevel(idx, opts = {}) {
   console.log(`\n=== L${lv.idx} ${lv.name} ===`);
   console.log(`  状态 ${sim.state}  仿真 ${sim.t.toFixed(0)}s (计算 ${dur}s)`);
   console.log(`  收益 ${sim.money}  准点 ${sim.onTime}  晚点 ${sim.lateCount}  改站台 ${sim.altCount}  失误 ${sim.strikes}`);
+  console.log(`  设备故障 ${sim.incidentCount} 起  抢修 ${sim.repairCount} 次  故障支出 ${sim.repairSpent}`);
   console.log(`  已完成 ${done}/${sim.trains.length}  投入 ${routesMade} 次  拒绝 ${denies} 次  最长等待 ${maxWait.toFixed(0)}s`);
   if (log.length) console.log(log.slice(0, 6).join('\n'));
 

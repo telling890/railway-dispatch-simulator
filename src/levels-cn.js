@@ -145,7 +145,7 @@
       id: o.id, idx: o.idx, chapter: o.chapter,
       name: o.name, en: o.en, desc: o.desc, hint: o.hint,
       clock0: o.clock0, slack: o.slack || 17, extraOffers: o.extraOffers || 3,
-      targets: o.targets,
+      targets: o.targets, incidents: o.incidents || [],
       bounds: { x0: 280, y0: y0, x1: 2000, y1: y1 },
       inbounds: inbounds, exits: exits, extraNodes: extraNodes, links: links,
       stations: stations, throats: throats, plan: plan
@@ -176,10 +176,27 @@
       id: 'bjn', idx: 3, chapter: '第二章 · 枢纽',
       name: '北京南', en: 'BEIJING SOUTH', plate: 'teal',
       clock0: 7 * 3600 + 40 * 60, slack: 17, trains: 28, gap: 11, extraOffers: 3,
-      targets: [6500, 9200, 10680],
+      targets: [6400, 9000, 10500],
       real: '真实：13 座站台（11 岛式 + 2 侧式）/ 24 股道；本关按场分屏：普速场 10 股道、高速场 14 股道',
       desc: '北京南按站台号分两个场：1–5 站台是普速场（京沪既有线），6–17 站台是高速场（京沪高铁、京津城际）。两场各有独立咽喉。',
-      hint: '两场可以同时进车；直通车走正线，别让它去占站台。',
+      hint: '两场可以同时进车；直通车走正线，别让它去占站台。左上有故障倒计时时，先决定改停还是抢修。',
+      incidents: [
+        {
+          key: 'bjn-gs-1', at: 124, dur: 54, st: 'bjn_gs', plats: [2, 3],
+          title: '2、3 股道道岔卡阻', desc: '高速场接车进路无法排向 2、3 股道。',
+          cost: 280
+        },
+        {
+          key: 'bjn-ps-1', at: 179, dur: 54, st: 'bjn_ps', plats: [5, 6],
+          title: '5、6 股道道岔卡阻', desc: '普速场接车进路无法排向 5、6 股道。',
+          cost: 280
+        },
+        {
+          key: 'bjn-gs-2', at: 278, dur: 54, st: 'bjn_gs', plats: [8, 9],
+          title: '8、9 股道信号机故障', desc: '高速场接车进路无法排向 8、9 股道。',
+          cost: 300
+        }
+      ],
       fields: [
         { key: 'ps', name: '普速场', en: 'CONV', above: 5, below: 5, fromLabel: '京沪既有线 到达', toLabel: '普速场 出站' },
         { key: 'gs', name: '高速场', en: 'HSR', above: 7, below: 7, fromLabel: '京沪高铁 / 京津城际 到达', toLabel: '高速场 出站' }
@@ -199,7 +216,24 @@
       targets: [6900, 9800, 11340],
       real: '真实 16 站台 / 30 股道：高速场 10 台 19 线（9、10 道为正线）、综合场 6 台 11 线',
       desc: '京沪、沪昆两条高铁在这里汇聚。高速场 19 股道跑动车组，综合场 11 股道接城际与沪苏湖，两场各走各的咽喉。',
-      hint: '场与场互不连通：同一场里的进路才会互相锁死。',
+      hint: '场与场互不连通：同一场里的进路才会互相锁死。故障封锁时优先用同场其它股道。',
+      incidents: [
+        {
+          key: 'hq-zh-1', at: 98, dur: 54, st: 'hq_zh', plats: [3, 4],
+          title: '3、4 股道道岔卡阻', desc: '综合场接车进路无法排向 3、4 股道。',
+          cost: 280
+        },
+        {
+          key: 'hq-gs-1', at: 171, dur: 52, st: 'hq_gs', plats: [7],
+          title: '7 股道信号机故障', desc: '高速场接车进路无法排向 7 股道。',
+          cost: 260
+        },
+        {
+          key: 'hq-zh-2', at: 224, dur: 54, st: 'hq_zh', plats: [1, 2],
+          title: '1、2 股道道岔卡阻', desc: '综合场接车进路无法排向 1、2 股道。',
+          cost: 280
+        }
+      ],
       fields: [
         { key: 'gs', name: '高速场', en: 'HSR', above: 9, below: 9, gap: 78, swGap: 26,
           fromLabel: '京沪 / 沪昆高铁 到达', toLabel: '高速场 出站' },
@@ -218,10 +252,27 @@
       id: 'gz', idx: 6, chapter: '第二章 · 枢纽',
       name: '广州南', en: 'GUANGZHOU SOUTH', plate: 'tan',
       clock0: 16 * 3600, slack: 15, trains: 32, gap: 10, extraOffers: 4,
-      targets: [7500, 10600, 12290],
+      targets: [7400, 10400, 12100],
       real: '真实 15 站台 / 28 股道：京广场 16 股道、广深港场 12 股道',
       desc: '华南最大的高铁枢纽。京广高铁从北面来、广深港从南面来，两场各走各的咽喉，正线是共用通道。',
-      hint: '车流最密的一关：先放快车，慢车让一让。',
+      hint: '车流最密的一关：先放快车，慢车让一让。故障封锁时别死等一条股道。',
+      incidents: [
+        {
+          key: 'gz-gh-1', at: 113, dur: 48, st: 'gz_gh', plats: [5, 6],
+          title: '5、6 股道道岔卡阻', desc: '广深港场接车进路无法排向 5、6 股道。',
+          cost: 280
+        },
+        {
+          key: 'gz-jg-1', at: 163, dur: 50, st: 'gz_jg', plats: [10, 11],
+          title: '10、11 股道信号机故障', desc: '京广场接车进路无法排向 10、11 股道。',
+          cost: 300
+        },
+        {
+          key: 'gz-gh-2', at: 233, dur: 50, st: 'gz_gh', plats: [1, 2],
+          title: '1、2 股道信号机故障', desc: '广深港场接车进路无法排向 1、2 股道。',
+          cost: 260
+        }
+      ],
       fields: [
         { key: 'jg', name: '京广场', en: 'JINGGUANG', above: 8, below: 7, gap: 84, swGap: 27,
           fromLabel: '京广高铁 到达', toLabel: '京广场 出站' },
@@ -243,7 +294,24 @@
       targets: [7600, 10800, 12600],
       real: '真实 16 站台 / 30 股道：沪昆场 16 股道、云桂场 14 股道',
       desc: '沪昆高铁与云桂铁路在这里分场作业。沪昆场 16 股道、云桂场 14 股道，两组咽喉完全独立。',
-      hint: '两组咽喉互不干扰，两边同时放行才不会堵。',
+      hint: '两组咽喉互不干扰，两边同时放行才不会堵。故障会临时关掉部分股道，改停或抢修。',
+      incidents: [
+        {
+          key: 'kms-yg-1', at: 113, dur: 50, st: 'kms_yg', plats: [3, 6],
+          title: '3、6 股道道岔卡阻', desc: '云桂场接车进路无法排向 3、6 股道。',
+          cost: 280
+        },
+        {
+          key: 'kms-hk-1', at: 163, dur: 52, st: 'kms_hk', plats: [10, 11],
+          title: '10、11 股道信号机故障', desc: '沪昆场接车进路无法排向 10、11 股道。',
+          cost: 280
+        },
+        {
+          key: 'kms-yg-2', at: 233, dur: 50, st: 'kms_yg', plats: [5, 8],
+          title: '5、8 股道道岔卡阻', desc: '云桂场接车进路无法排向 5、8 股道。',
+          cost: 300
+        }
+      ],
       fields: [
         { key: 'hk', name: '沪昆场', en: 'HUKUN', above: 8, below: 7, gap: 84, swGap: 27,
           fromLabel: '沪昆高铁 到达', toLabel: '沪昆场 出站' },

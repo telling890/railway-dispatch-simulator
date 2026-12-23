@@ -38,6 +38,7 @@
       onRuleBuy: function (stId, platNo, kind) { buyRule(stId, platNo, kind); },
       onOfferAccept: function (id) { acceptOffer(id); },
       onOfferDecline: function (id) { declineOffer(id); },
+      onIncidentRepair: function (key) { repairIncident(key); },
       onRuleToggle: function (id) {
         if (!App.sim) return;
         var r = App.sim.toggleRule(id);
@@ -91,7 +92,8 @@
         id: lv.id, idx: lv.idx, name: lv.name, en: lv.en, desc: lv.desc,
         chapter: lv.chapter || '', tut: lv.id === 'tut',
         count: lv.trains.length, plats: plats,
-        dur: lastDue - lv.clock0 + 60
+        dur: lastDue - lv.clock0 + 60,
+        events: (lv.incidents || []).length
       });
     }
     var totTrains = 0, totSt = 0;
@@ -174,6 +176,7 @@
     if (TD.Tutorial) TD.Tutorial.cancel();
     var ap = $('autopanel'); if (ap) ap.classList.add('hidden');
     var ba = $('btnAuto'); if (ba) ba.classList.remove('on');
+    if (TD.UI && TD.UI.hideIncidents) TD.UI.hideIncidents();
     App.levelIdx = i;
     App.lv = getLevel(i);
     App.focus = 0;
@@ -365,6 +368,18 @@
     }
   }
 
+  /** 付费抢修当前故障 */
+  function repairIncident(key) {
+    var sim = App.sim;
+    if (!sim) return;
+    var r = sim.repairIncident(key);
+    if (!r.ok) {
+      TD.Sound.sigDeny();
+      TD.UI.toast(r.msg, 'warn');
+    }
+    TD.UI.update(sim, U.now(), true);
+  }
+
   /** 购买自动进路规则 */
   function buyRule(stId, platNo, kind) {
     var sim = App.sim;
@@ -528,7 +543,6 @@
         }
       }
     }
-    return null;
     // 出口（发车方向）：点出口 = 排发车进路
     var exs = App.sim.lv.exits;
     for (var ei = 0; ei < exs.length; ei++) {
@@ -541,6 +555,7 @@
       }
     }
 
+    return null;
   }
 
   /* ============================================================
@@ -781,6 +796,17 @@
     if (pk.type === 'train') {
       App.renderer.hover = { type: 'train', train: pk.train };
       TD.UI.showHover(trainCard(pk.train), sx, sy);
+    } else if (pk.type === 'exit') {
+      App.renderer.hover = null;
+      TD.UI.showHover('<div class="hc-t">出口 · ' + U.esc(pk.ex.label || '出站方向') + '</div>' +
+        '<div class="hc-r">点击出口，给等待发车的列车排发车进路</div>', sx, sy);
+    } else if (pk.type === 'bypass') {
+      var bn = App.lv.g.nodes[pk.st.bypassNode];
+      App.renderer.hover = {
+        type: 'plat',
+        plat: { x0: pk.st.platX - pk.st.rectW / 2, x1: pk.st.platX + pk.st.rectW / 2, y: bn.y }
+      };
+      TD.UI.showHover(platCard(pk), sx, sy);
     } else {
       App.renderer.hover = { type: 'plat', plat: pk.plat };
       TD.UI.showHover(platCard(pk), sx, sy);
@@ -802,6 +828,13 @@
         (late > 0 ? '<span class="' + (late > 60 ? 'hc-bad' : 'hc-warn') + '">晚 ' + U.fmtDurCN(late) + '</span>'
           : '<span style="color:#35e6a1">剩余 ' + U.fmtDurCN(-late) + '</span>') + '</div>';
     }
+    if (mv && mv.kind === 'stop') {
+      var targetClosed = sim.closureOf(mv.st, mv.thru ? 0 : mv.plat);
+      if (targetClosed && (t.st === 'lane' || t.st === 'hold')) {
+        h += '<div class="hc-r"><span class="hc-bad">目标股道故障：' +
+          Math.ceil(targetClosed.left) + 's 后恢复</span></div>';
+      }
+    }
     var stTxt = { lane: '排队中', hold: '等待进路', blocked: '等待出站', run: '运行中', dwell: '站台停站' }[t.st] || t.st;
     h += '<div class="hc-r">状态 <b>' + stTxt + '</b>' + (t.st === 'dwell' ? ' ' + Math.ceil(Math.max(0, t.dwellMax - t.dwellT)) + 's' : '') + '</div>';
     if (t.arrived) h += '<div class="hc-r">上一站 <b>' + t.arrived.tag + '</b></div>';
@@ -812,9 +845,14 @@
     var st = pk.st, no = pk.platNo;
     var sim = App.sim;
     var occ = sim.occupant(st.id, no);
+    var closed = sim.closureOf(st.id, no);
     var h = '<div class="hc-t">' + st.name + ' · ' + (no === 0 ? '通过线' : no + ' 站台') + '</div>';
     h += '<div class="hc-r">状态 <b style="color:' + (occ ? '#ffb340' : '#35e6a1') + '">' +
       (occ ? '占用 · ' + occ.name : '空闲') + '</b></div>';
+    if (closed) {
+      h += '<div class="hc-r">故障 <b class="hc-bad">' + U.esc(closed.title) + '</b>　剩 ' +
+        Math.ceil(closed.left) + 's（可抢修）</div>';
+    }
     if (no !== 0) {
       var want = sim.trains.filter(function (t) {
         if (t.st !== 'lane' && t.st !== 'hold') return false;
@@ -884,6 +922,19 @@
           break;
         case 'contractFull':
           TD.UI.toast('在办合同已达上限，先把手上的跑完', 'warn');
+          break;
+        case 'incident':
+          TD.Sound.alarm();
+          var incSt = App.sim && App.sim.lv.stMap[d.st];
+          TD.UI.toast('设备故障：' + (incSt ? incSt.name + ' · ' : '') + d.title, 'bad', '故障');
+          break;
+        case 'incidentEnd':
+          TD.Sound.sigOpen();
+          TD.UI.toast('设备恢复：' + d.title, 'warn', '恢复');
+          break;
+        case 'incidentRepair':
+          TD.Sound.sell();
+          TD.UI.toast('抢修完成：' + d.title + '　¥-' + U.fmtNum(d.cost), 'gold', '抢修');
           break;
       }
     }

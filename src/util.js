@@ -253,6 +253,12 @@
     dwell: function () { this.tone(660, 0.06, 'triangle', 0.13); },
     depart: function () { this.tone(392, 0.16, 'triangle', 0.16, 523); },
     late: function () { this.tone(311, 0.13, 'square', 0.16, 262); },
+    alarm: function () {
+      var s = this;
+      s.tone(740, 0.10, 'square', 0.15);
+      setTimeout(function () { s.tone(740, 0.10, 'square', 0.15); }, 150);
+      setTimeout(function () { s.tone(560, 0.18, 'square', 0.14); }, 300);
+    },
     bad: function () {
       var s = this; s.tone(150, 0.24, 'sawtooth', 0.24, 90);
       setTimeout(function () { s.tone(110, 0.30, 'sawtooth', 0.20, 70); }, 130);

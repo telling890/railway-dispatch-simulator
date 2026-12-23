@@ -438,6 +438,50 @@
   };
 
   /* ---------------------------- 站台 ---------------------------- */
+  /** 故障封锁：斜向警示带 */
+  R.hazardBand = function (ctx, x, y, w, h, lw, color, alpha) {
+    var a = alpha === undefined ? 1 : alpha;
+    ctx.save();
+    U.roundRect(ctx, x, y, w, h, 3 * lw);
+    ctx.fillStyle = 'rgba(34,12,17,.74)';
+    ctx.fill();
+    ctx.save();
+    U.roundRect(ctx, x, y, w, h, 3 * lw);
+    ctx.clip();
+    ctx.strokeStyle = U.rgba(color || C.red, 0.32 * a);
+    ctx.lineWidth = 4.4 * lw;
+    for (var sx = x - h; sx < x + w + h; sx += 13 * lw) {
+      ctx.beginPath();
+      ctx.moveTo(sx, y + h);
+      ctx.lineTo(sx + h, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = U.rgba(color || C.red, 0.45 + 0.45 * a);
+    ctx.lineWidth = 1.3 * lw;
+    U.roundRect(ctx, x, y, w, h, 3 * lw);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  R.hazardTag = function (ctx, text, x, y, lw, color, bg) {
+    ctx.save();
+    ctx.font = '700 ' + (8 * lw) + 'px ui-monospace,Consolas,monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    var tw = ctx.measureText(text).width;
+    var bw = tw + 8 * lw, bh = 11 * lw;
+    U.roundRect(ctx, x - bw / 2, y - bh / 2, bw, bh, 2 * lw);
+    ctx.fillStyle = bg || 'rgba(34,12,17,.94)';
+    ctx.fill();
+    ctx.strokeStyle = U.rgba(color || C.red, 0.8);
+    ctx.lineWidth = 0.9 * lw;
+    ctx.stroke();
+    ctx.fillStyle = color || C.red;
+    ctx.fillText(text, x, y + 0.4 * lw);
+    ctx.restore();
+  };
+
   R.drawPlatforms = function (ctx, sim) {
     var lw = 1 / this.cam.scale;
     var pulse = 0.5 + 0.5 * Math.sin(this.time * 4.2);
@@ -454,6 +498,13 @@
       if (wt.st === 'lane' && sim.lanes[wt.lane].list[0] !== wt) continue;
       var wmv = sim.currentMove(wt);
       if (wmv && wmv.kind === 'stop') want[wmv.st + '#' + (wmv.thru ? 0 : wmv.plat)] = true;
+    }
+    var warns = Object.create(null);
+    var upcoming = sim.upcomingIncidents ? sim.upcomingIncidents() : [];
+    for (var up = 0; up < upcoming.length; up++) {
+      for (var upk = 0; upk < upcoming[up].plats.length; upk++) {
+        warns[upcoming[up].st + '#' + upcoming[up].plats[upk]] = upcoming[up];
+      }
     }
 
     for (var s = 0; s < this.lv.stations.length; s++) {
@@ -520,16 +571,30 @@
       for (var k = 0; k < st.platforms.length; k++) {
         var pl = st.platforms[k];
         var occ = sim.occupant(st.id, pl.no);
+        var closed = sim.closureOf(st.id, pl.no);
+        var pre = warns[st.id + '#' + pl.no];
         var isSel = !!(selTarget && selTarget.st === st.id && selTarget.plat === pl.no);
         var isWant = !!want[st.id + '#' + pl.no];
         var chipW = 24 * lw, chipH = 14 * lw;
         var chipY = pl.y;
 
+        if (closed) {
+          this.hazardBand(ctx, pl.x0 - 5 * lw, pl.y - 12 * lw,
+            pl.x1 - pl.x0 + 10 * lw, 24 * lw, lw, C.red, 0.75 + 0.25 * pulse);
+          this.hazardTag(ctx, '故障 ' + Math.ceil(closed.left) + 's',
+            pl.x1 - 24 * lw, pl.y, lw, C.red);
+        } else if (pre) {
+          this.hazardBand(ctx, pl.x0 - 5 * lw, pl.y - 12 * lw,
+            pl.x1 - pl.x0 + 10 * lw, 24 * lw, lw, C.amber, 0.48);
+          this.hazardTag(ctx, '预警 ' + Math.ceil(pre.at - sim.t) + 's',
+            pl.x1 - 27 * lw, pl.y, lw, C.amber, 'rgba(38,28,12,.92)');
+        }
+
         // 编号牌（贴在股道左端）
         U.roundRect(ctx, pl.x0 - chipW - 3 * lw, chipY - chipH / 2, chipW, chipH, 2.5 * lw);
-        ctx.fillStyle = occ ? 'rgba(38,34,26,.97)' : 'rgba(15,25,38,.94)';
+        ctx.fillStyle = closed ? 'rgba(46,16,22,.97)' : (occ ? 'rgba(38,34,26,.97)' : 'rgba(15,25,38,.94)');
         ctx.fill();
-        ctx.strokeStyle = occ ? 'rgba(255,190,88,.8)' : 'rgba(112,148,190,.55)';
+        ctx.strokeStyle = closed ? 'rgba(255,90,106,.88)' : (occ ? 'rgba(255,190,88,.8)' : 'rgba(112,148,190,.55)');
         ctx.lineWidth = 1.1 * lw;
         ctx.stroke();
         pl._chip = { cx: pl.x0 - 3 * lw - chipW / 2, cy: chipY, chw: chipW, chh: chipH };
@@ -570,6 +635,8 @@
       if (st.bypassNode) {
         var bn = this.lv.g.nodes[st.bypassNode];
         var h2 = 9 * lw, w2 = st.rectW * 0.92;
+        var closedT = sim.closureOf(st.id, 0);
+        var preT = warns[st.id + '#0'];
         U.roundRect(ctx, bn.x - w2 / 2, bn.y - h2 / 2, w2, h2, 4 * lw);
         ctx.fillStyle = 'rgba(36,58,82,.85)';
         ctx.fill();
@@ -578,6 +645,15 @@
         ctx.setLineDash([6 * lw, 6 * lw]);
         ctx.stroke();
         ctx.setLineDash([]);
+        if (closedT || preT) {
+          this.hazardBand(ctx, bn.x - w2 / 2 - 5 * lw, bn.y - 13 * lw,
+            w2 + 10 * lw, 26 * lw, lw, closedT ? C.red : C.amber, closedT ? 0.85 : 0.48);
+          this.hazardTag(ctx,
+            closedT ? '故障 ' + Math.ceil(closedT.left) + 's'
+              : '预警 ' + Math.ceil(preT.at - sim.t) + 's',
+            bn.x + w2 / 2 - 26 * lw, bn.y, lw, closedT ? C.red : C.amber,
+            closedT ? 'rgba(34,12,17,.94)' : 'rgba(38,28,12,.92)');
+        }
       }
     }
   };

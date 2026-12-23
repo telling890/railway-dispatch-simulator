@@ -24,6 +24,7 @@
         clkHM: $('clkHM'), clkS: $('clkS'),
         tpBody: $('tpBody'), tpSub: $('tpSub'), panel: $('trainpanel'),
         toasts: $('toasts'), hover: $('hovercard'),
+        incidentbar: $('incidentbar'),
         chkAuto: $('chkAuto')
       };
       this.loadBest();
@@ -108,6 +109,7 @@
       this.updateRows(sim);
       this.renderTracks(sim);
       this.renderOffers(sim);
+      this.renderIncidents(sim);
       if (TD && TD.App && $('ttpanel') && !$('ttpanel').classList.contains('hidden')) this.renderTimetable(sim);
       if (this.screen !== undefined && !$('autopanel').classList.contains('hidden')) this.renderAuto(sim);
     },
@@ -173,8 +175,10 @@
         for (var k = 0; k < st.platforms.length; k++) {
           var pl = st.platforms[k];
           var occ = sim.occupant(st.id, pl.no);
-          var rowCls = occ ? (occ.st === 'dwell' ? 'occ' : 'run') : 'free';
-          var stTxt = occ ? (occ.st === 'dwell' ? '停站' : '占用') : '空闲';
+          var closed = sim.closureOf(st.id, pl.no);
+          var rowCls = closed ? 'closed' : (occ ? (occ.st === 'dwell' ? 'occ' : 'run') : 'free');
+          var stTxt = closed ? ('故障 ' + Math.ceil(closed.left) + 's')
+            : (occ ? (occ.st === 'dwell' ? '停站' : '占用') : '空闲');
           html += '<div class="tt2-row ' + rowCls + '">' +
             '<span class="g">' + U.esc(pl.trackNo || pl.no) + '</span>' +
             '<span class="p">' + (pl.islNo || '') + '</span>' +
@@ -468,6 +472,84 @@
       });
     },
 
+    /* ---------------------------- 设备故障 / 抢修 ---------------------------- */
+    hideIncidents: function () {
+      var box = this.el && this.el.incidentbar;
+      if (!box) return;
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      if (document.body) document.body.classList.remove('has-incident');
+      this._incSig = '';
+    },
+
+    renderIncidents: function (sim) {
+      var box = this.el.incidentbar;
+      if (!box) return;
+      var app = TD.App || {};
+      if (!sim || sim.state !== 'running' || app.screen !== 'playing') {
+        if (!box.classList.contains('hidden')) this.hideIncidents();
+        return;
+      }
+      var active = sim.activeIncidents ? sim.activeIncidents() : [];
+      var upcoming = sim.upcomingIncidents ? sim.upcomingIncidents() : [];
+      if (!active.length && !upcoming.length) {
+        if (!box.classList.contains('hidden')) this.hideIncidents();
+        return;
+      }
+
+      var sig = active.map(function (it) {
+        return 'a:' + it.key + ':' + Math.ceil(it.left) + ':' + (sim.money >= it.cost ? 1 : 0);
+      }).join(',') + '|' + upcoming.map(function (it) {
+        return 'u:' + it.key + ':' + Math.ceil(it.at - sim.t);
+      }).join(',');
+      if (sig === this._incSig) return;
+      this._incSig = sig;
+
+      var html = '';
+      active.forEach(function (it) {
+        var st = sim.lv.stMap[it.st];
+        var afford = sim.money >= it.cost;
+        html += '<div class="ib-card">' +
+          '<div class="ib-mark">!</div>' +
+          '<div class="ib-main">' +
+            '<div class="ib-where">' + U.esc(st ? st.name : it.st) + '<span class="ib-tag">设备故障</span></div>' +
+            '<div class="ib-title">' + U.esc(it.title) + '</div>' +
+            '<div class="ib-desc">' + U.esc(it.desc) + '</div>' +
+          '</div>' +
+          '<div class="ib-side">' +
+            '<div class="ib-timer"><b>' + Math.ceil(it.left) + '</b><span>s</span></div>' +
+            '<button class="ib-repair' + (afford ? '' : ' poor') + '" data-inc="' + U.esc(it.key) + '"' +
+              (afford ? '' : ' disabled') + ' title="付费立即恢复这条股道">紧急抢修 ¥' + U.fmtNum(it.cost) + '</button>' +
+          '</div></div>';
+      });
+      upcoming.slice(0, 2).forEach(function (it) {
+        var st = sim.lv.stMap[it.st];
+        html += '<div class="ib-card warn">' +
+          '<div class="ib-mark">△</div>' +
+          '<div class="ib-main">' +
+            '<div class="ib-where">' + U.esc(st ? st.name : it.st) + '<span class="ib-tag warn">预警</span></div>' +
+            '<div class="ib-title">' + U.esc(it.title) + '</div>' +
+          '</div>' +
+          '<div class="ib-side"><div class="ib-in">' + Math.ceil(it.at - sim.t) + 's 后</div></div>' +
+        '</div>';
+      });
+
+      box.innerHTML = html;
+      box.classList.remove('hidden');
+      if (document.body) {
+        document.body.classList.add('has-incident');
+        document.body.style.setProperty('--ib-height', box.offsetHeight + 'px');
+      }
+      var btns = box.querySelectorAll('.ib-repair');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].addEventListener('click', function () {
+          if (this.disabled) return;
+          var key = this.getAttribute('data-inc');
+          if (TD.UI.hooks.onIncidentRepair) TD.UI.hooks.onIncidentRepair(key);
+        });
+      }
+    },
+
     /* ---------------------------- 自动进路面板 ---------------------------- */
     toggleAuto: function () {
       var p = $('autopanel');
@@ -576,7 +658,8 @@
           '<div class="ld">' + U.esc(m.desc) + '</div>' +
           '<div class="lmeta"><span>列车 <b>' + m.count + '</b></span>' +
           '<span>站台 <b>' + m.plats + '</b></span>' +
-          '<span>时长 <b>' + Math.round(m.dur / 60) + '′</b></span></div>' +
+          '<span>时长 <b>' + Math.round(m.dur / 60) + '′</b></span>' +
+          (m.events ? '<span>故障 <b>' + m.events + '</b></span>' : '') + '</div>' +
           '<div class="lbest">' + (m.tut
             ? '<span style="color:var(--acc);opacity:.85">分步引导 · 约 2 分钟</span>'
             : stars) + '</div>';
@@ -589,16 +672,20 @@
 
     /* ---------------------------- 简介 ---------------------------- */
     showIntro: function (lv, meta) {
+      var evs = (lv.incidents || []).length;
       $('introLv').textContent = 'LINE ' + U.pad2(lv.idx);
       $('introName').textContent = lv.name;
       $('introEn').textContent = lv.en;
       $('introDesc').textContent = lv.desc;
       $('introHint').innerHTML = '<b>要点</b>' + U.esc(lv.hint || '');
-      $('introStats').innerHTML =
+      var stats = $('introStats');
+      stats.classList.toggle('has-events', evs > 0);
+      stats.innerHTML =
         '<div class="rrow"><span class="rk">列车</span><span class="rv">' + lv.trains.length + '</span></div>' +
         '<div class="rrow"><span class="rk">站台</span><span class="rv">' + meta.plats + '</span></div>' +
         '<div class="rrow"><span class="rk">首班</span><span class="rv">' + U.fmtHM(lv.clock0 + lv.trains[0].at) + '</span></div>' +
-        '<div class="rrow"><span class="rk">三星目标</span><span class="rv good">' + U.fmtNum(lv.targets[2]) + '</span></div>';
+        '<div class="rrow"><span class="rk">三星目标</span><span class="rv good">' + U.fmtNum(lv.targets[2]) + '</span></div>' +
+        (evs ? '<div class="rrow"><span class="rk">设备故障</span><span class="rv warn">' + evs + '</span></div>' : '');
       this.showScreen('screen-intro');
     },
 
@@ -624,6 +711,11 @@
         '<div class="rrow"><span class="rk">完成合同</span><span class="rv ' + (sim.contractsDone ? 'good' : '') + '">' + sim.contractsDone + '</span></div>' +
         '<div class="rrow"><span class="rk">合同违约金</span><span class="rv ' + (sim.contractBreach ? 'bad' : '') + '">' + (sim.contractBreach ? '-' + U.fmtNum(sim.contractBreach) : '0') + '</span></div>' +
         '<div class="rrow"><span class="rk">站台变更</span><span class="rv">' + sim.altCount + '</span></div>' +
+        ((sim.lv.incidents && sim.lv.incidents.length)
+          ? '<div class="rrow"><span class="rk">设备故障</span><span class="rv' + (sim.incidentCount ? ' warn' : '') + '">' + sim.incidentCount + ' 起</span></div>' +
+            '<div class="rrow"><span class="rk">抢修支出</span><span class="rv ' + (sim.repairSpent ? 'bad' : 'good') + '">' +
+            (sim.repairSpent ? '-' + U.fmtNum(sim.repairSpent) : '0') + '</span></div>'
+          : '') +
         '<div class="rrow"><span class="rk">调度失误</span><span class="rv ' + (sim.strikes ? 'bad' : '') + '">' + sim.strikes + '</span></div>' +
         '<div class="rrow"><span class="rk">三星目标</span><span class="rv">' + U.fmtNum(sim.lv.targets[2]) + '</span></div>';
 

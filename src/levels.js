@@ -96,6 +96,18 @@
       maxStrikes: 3,
       slack: cfg.slack === undefined ? 20 : cfg.slack,
       targets: cfg.targets,
+      incidents: (cfg.incidents || []).map(function (it, i) {
+        return {
+          key: it.key || ('inc' + (i + 1)),
+          at: it.at, dur: it.dur,
+          st: it.st,
+          plats: (it.plats || []).map(Number),
+          title: it.title || '设备故障',
+          desc: it.desc || '',
+          cost: it.cost || 0,
+          lead: it.lead === undefined ? 8 : it.lead
+        };
+      }),
       dwell: cfg.dwell || { Com: 26, Reg: 21, IC: 16 },
       speed: cfg.speed || { Com: 92, Reg: 88, IC: 112 }
     };
@@ -397,9 +409,26 @@
     return makeLevel({
       id: 'l3', idx: 5, chapter: '第三章 · 高难',
       name: '北京站咽喉', en: 'BEIJING THROAT',
-      clock0: 6 * 3600 + 50 * 60, slack: 13, extraOffers: 3, targets: [6100, 7800, 8900],
+      clock0: 6 * 3600 + 50 * 60, slack: 13, extraOffers: 3, targets: [6000, 7700, 8500],
       desc: '上下行两条咽喉同时作业，六条到发线连成一片。1:1 复原的站场图，也是最硬的一关。',
-      hint: '上下行咽喉彼此独立，可以同时放行两列车——把两条干线都喂满。',
+      hint: '上下行咽喉彼此独立，可以同时放行两列车——把两条干线都喂满。已经排好的进路不受后续故障影响。',
+      incidents: [
+        {
+          key: 'bj-2', at: 50, dur: 52, st: 'bj', plats: [2],
+          title: '2 股道信号机故障', desc: '北京站上行咽喉接车进路无法排向 2 股道。',
+          cost: 260
+        },
+        {
+          key: 'bj-3', at: 122, dur: 50, st: 'bj', plats: [3],
+          title: '3 股道道岔卡阻', desc: '北京站上行咽喉接车进路无法排向 3 股道。',
+          cost: 260
+        },
+        {
+          key: 'bj-5', at: 204, dur: 50, st: 'bj', plats: [5],
+          title: '5 股道道岔卡阻', desc: '北京站下行咽喉接车进路无法排向 5 股道。',
+          cost: 280
+        }
+      ],
 
       bounds: { x0: 178, y0: 88, x1: 1205, y1: 968 },
       inbounds: [

@@ -11,12 +11,33 @@ for (const f of ['src/util.js', 'src/graph.js', 'src/levels.js', 'src/levels-mor
 
 const TD = global.TD;
 let bad = 0;
+function fail(msg) { console.log('  ✗ ' + msg); bad++; }
 
 for (let i = 0; i < TD.LEVELS.length; i++) {
   const lv = TD.buildLevel(i);
   if (lv.build) { console.log(`\n=== L${lv.idx} ${lv.name} (${lv.id}) — 自建关，跳过拓扑检查 ===`); continue; }
   console.log(`\n=== L${lv.idx} ${lv.name} (${lv.id}) ===`);
   console.log(`节点 ${Object.keys(lv.g.nodes).length}  区段 ${Object.keys(lv.g.edges).length}  列车 ${lv.trains.length}`);
+
+  // 设备故障配置：站场/股道必须存在，时间/抢修费必须有效
+  if (lv.incidents && lv.incidents.length) {
+    const keys = new Set();
+    lv.incidents.forEach(it => {
+      const st = lv.stMap[it.st];
+      if (!st) { fail(`故障 ${it.key} 指向未知站场 ${it.st}`); return; }
+      it.plats.forEach(p => {
+        if (p === 0) { if (!st.bypassNode) fail(`故障 ${it.key} 指向不存在的通过线`); }
+        else if (!st.platsByNo[p]) fail(`故障 ${it.key} 指向 ${it.st} 不存在的 ${p} 股道`);
+      });
+      if (!(it.at >= 0)) fail(`故障 ${it.key} 发生时刻无效`);
+      if (!(it.dur > 0)) fail(`故障 ${it.key} 持续时间无效`);
+      if (!(it.cost >= 0)) fail(`故障 ${it.key} 抢修费用无效`);
+      if (keys.has(it.key)) fail(`故障 key 重复：${it.key}`);
+      keys.add(it.key);
+    });
+    console.log(`  设备故障 ${lv.incidents.length} 起：` + lv.incidents.map(it =>
+      `${it.key}@${it.at}s+${it.dur}s ${it.st}[${it.plats.join(',')}] ¥${it.cost}`).join(' | '));
+  }
 
   // 0) 几何守卫：不能有近乎竖直的连接（会让车厢"立起来"、看起来像断线）
   const steep = [];

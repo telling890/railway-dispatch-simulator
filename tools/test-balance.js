@@ -31,9 +31,10 @@ function play(li, react, sloppy, smart) {
       else {
         // 会玩的调度员：图定站台只是被短暂占用（前车快发车了）就等一等
         const occ = sim.occupant(mv.st, mv.plat);
+        const closed = sim.closureOf(mv.st, mv.plat);
         const left = occ ? Math.max(0, occ.dwellMax - occ.dwellT) : 0;
-        const wait = smart && (!occ || left < 34);
-        opts = wait ? [mv.plat] : [mv.plat];
+        const wait = smart && !closed && (!occ || left < 34);
+        opts = [mv.plat];
         if (!wait) {
           const reach = (lv.reach[t.lane] || {})[mv.st] || [];
           for (const p of reach) if (p && p !== mv.plat) opts.push(p);
